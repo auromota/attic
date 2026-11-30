@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block nav_dashboard %}active{% endblock %}
+{% block content %}
+<h1>Catalog overview</h1>
+<div class="cards">
+  <div class="card"><div class="label">Cataloged</div><div class="value">{{ overview.bytes|bytes }}</div><div class="muted">{{ "{:,}".format(overview.files) }} files</div></div>
+  <div class="card"><div class="label">Unique content</div><div class="value">{{ overview.unique_bytes|bytes }}</div><div class="muted">after removing exact duplicates</div></div>
+  <div class="card"><div class="label">Reclaimable (duplicates)</div><div class="value">{{ overview.redundant_bytes|bytes }}</div><div class="muted">{{ "{:,}".format(overview.redundant_files) }} redundant copies</div></div>
+  <div class="card"><div class="label">Pending work</div><div class="value">{{ "{:,}".format(overview.hash_pending) }}</div><div class="muted">to hash · {{ "{:,}".format(overview.metadata_pending) }} metadata</div></div>
+</div>
+
+<h2>Drives</h2>
+<table>
+  <tr><th>Name</th><th>Status</th><th class="num">Files</th><th class="num">Size</th><th>Last scan</th><th class="num">Errors</th></tr>
+  {% for v in volumes %}
+  <tr>
+    <td>{{ v.name }}<div class="muted">{{ v.root_path }}{% if v.serial %} · serial {{ v.serial }}{% endif %}</div></td>
+    <td>{% if v.connected %}<span class="pill on">connected</span>{% else %}<span class="pill">offline</span>{% endif %}</td>
+    <td class="num">{{ "{:,}".format(v.files) }}</td>
+    <td class="num">{{ v.bytes|bytes }}</td>
+    <td>{{ v.last_scanned_at or "never" }}{% if v.last_status and v.last_status != "finished" %} <span class="pill">{{ v.last_status }}</span>{% endif %}</td>
+    <td class="num">{{ v.last_errors or 0 }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="6" class="muted">No drives yet. Run <code>attic register "Name" E:\</code> then <code>attic scan "Name"</code>.</td></tr>
+  {% endfor %}
+</table>
+
+<h2>By kind</h2>
+<table>
+  <tr><th>Kind</th><th class="num">Files</th><th class="num">Size</th></tr>
+  {% for k in kinds %}
+  <tr><td>{{ k.media_kind }}</td><td class="num">{{ "{:,}".format(k.files) }}</td><td class="num">{{ k.bytes|bytes }}</td></tr>
+  {% endfor %}
+</table>
+
+<h2>By year</h2>
+<p class="muted">Capture date from metadata when available, otherwise the file's modification date.</p>
+<table>
+  <tr><th>Year</th><th class="num">Files</th><th class="num">Size</th><th class="num">Dated by metadata</th></tr>
+  {% for y in years %}
+  <tr><td>{{ y.year }}</td><td class="num">{{ "{:,}".format(y.files) }}</td><td class="num">{{ y.bytes|bytes }}</td><td class="num">{{ "{:,}".format(y.dated_by_metadata) }}</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

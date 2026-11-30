@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Duplicates · Attic{% endblock %}
+{% block nav_duplicates %}active{% endblock %}
+{% block content %}
+<h1>Exact duplicates</h1>
+<p class="muted">{{ "{:,}".format(summary.groups) }} groups · {{ summary.redundant_bytes|bytes }} reclaimable.
+  The highlighted copy is the one that will be kept. Nothing is deleted here.</p>
+
+<div class="filters">
+  <a href="/duplicates" class="{% if not kind %}active{% endif %}">all</a>
+  {% for k in kinds %}<a href="/duplicates?kind={{ k }}" class="{% if kind == k %}active{% endif %}">{{ k }}</a>{% endfor %}
+</div>
+
+{% for g in groups %}
+<div class="group" id="g-{{ g.full_hash }}">
+  <div class="group-head">
+    <span><strong>{{ g.copies }} copies</strong> of {{ g.size|bytes }}</span>
+    <span class="muted">{{ g.wasted|bytes }} wasted · keeper chosen {{ "by you" if g.decided_by == "user" else "automatically" }}</span>
+  </div>
+  {% for f in g.files %}
+  <div class="file {% if f.id == g.keeper_file_id %}keep{% endif %}">
+    <div class="path">{{ f.rel_path }}<div class="vol">{{ f.volume_name }}{% if f.capture_date %} · captured {{ f.capture_date }}{% endif %}{% if f.camera_model %} · {{ f.camera_model }}{% endif %}</div></div>
+    {% if f.id == g.keeper_file_id %}
+      <span class="pill on">keep</span>
+    {% else %}
+      <form method="post" action="/duplicates/{{ g.full_hash }}/keeper">
+        <input type="hidden" name="file_id" value="{{ f.id }}">
+        <input type="hidden" name="back" value="/duplicates?page={{ page }}{% if kind %}&kind={{ kind }}{% endif %}">
+        <button type="submit">Keep this one</button>
+      </form>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<p class="muted">No duplicates found yet. Scan your drives and run <code>attic hash</code>.</p>
+{% endfor %}
+
+<div class="pager">
+  {% if page > 1 %}<a href="/duplicates?page={{ page - 1 }}{% if kind %}&kind={{ kind }}{% endif %}">← Previous</a>{% endif %}
+  {% if has_next %}<a href="/duplicates?page={{ page + 1 }}{% if kind %}&kind={{ kind }}{% endif %}">Next →</a>{% endif %}
+</div>
+{% endblock %}
