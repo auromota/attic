@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Similar photos · Attic{% endblock %}
+{% block nav_similar %}active{% endblock %}
+{% block content %}
+<h1>Similar photos</h1>
+<p class="muted">{{ "{:,}".format(summary.groups) }} groups · {{ "{:,}".format(summary.undecided) }} to review.
+  The same picture in different sizes or qualities. The largest version is suggested (green border).
+  Nothing is deleted here: unchecked versions are only marked for the discard area.</p>
+
+<div class="filters">
+  <a href="/similar" class="{% if show != 'all' %}active{% endif %}">to review</a>
+  <a href="/similar?show=all" class="{% if show == 'all' %}active{% endif %}">all</a>
+</div>
+
+{% for g in groups %}
+<form class="group" method="post" action="/similar/{{ g.group_id }}" id="s-{{ g.group_id }}">
+  <div class="group-head">
+    <span><strong>{{ g.versions|length }} versions</strong></span>
+    <span class="muted">{{ g.reclaimable|bytes }} reclaimable{% if g.decided %} · decided{% endif %}</span>
+  </div>
+  <div class="versions">
+    {% for v in g.versions %}
+    {% set f = v.file %}
+    <div class="version {% if f.id == g.suggested_file_id %}suggested{% endif %} {% if v.decision == 'discard' %}discard{% endif %}">
+      {% if f.has_thumb %}<img src="/thumbs/{{ f.id }}" loading="lazy" alt="">{% else %}<div class="noimg">no thumbnail</div>{% endif %}
+      <div class="path">{{ f.rel_path }}</div>
+      <div class="muted">{{ f.volume_name }} · {% if f.width %}{{ f.width }}×{{ f.height }} · {% endif %}{{ f.size|bytes }}{% if v.copies > 1 %} · {{ v.copies }} exact copies{% endif %}{% if f.capture_date %} · {{ f.capture_date[:10] }}{% endif %}</div>
+      <label><input type="checkbox" name="keep" value="{{ f.id }}"
+        {% if v.decision == 'keep' or (not v.decision and f.id == g.suggested_file_id) %}checked{% endif %}> keep</label>
+    </div>
+    {% endfor %}
+  </div>
+  <input type="hidden" name="back" value="/similar?page={{ page }}{% if show == 'all' %}&show=all{% endif %}">
+  <div class="actions">
+    <button type="submit" name="action" value="suggested">Keep the suggested one</button>
+    <button type="submit" name="action" value="selected">Keep the checked ones</button>
+    <button type="submit" name="action" value="all">Not duplicates (keep all)</button>
+  </div>
+</form>
+{% else %}
+<p class="muted">{% if show == 'all' %}No similar photos found yet. Run <code>attic visual</code> and then <code>attic similar</code>.{% else %}Nothing left to review.{% endif %}</p>
+{% endfor %}
+
+<div class="pager">
+  {% if page > 1 %}<a href="/similar?page={{ page - 1 }}{% if show == 'all' %}&show=all{% endif %}">← Previous</a>{% endif %}
+  {% if has_next %}<a href="/similar?page={{ page + 1 }}{% if show == 'all' %}&show=all{% endif %}">Next →</a>{% endif %}
+</div>
+{% endblock %}

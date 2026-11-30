@@ -67,9 +67,9 @@ O usuário também tem um Mac. Ele pode revisar pelo navegador, mas não renderi
 
 ---
 
-## 4. O que já está implementado (Fases 1 e 2)
+## 4. O que já está implementado (Fases 1, 2 e 2b)
 
-Código em `attic/`, com 19 testes em `tests/`, todos passando. Rodou de ponta a ponta no Linux com discos simulados.
+Código em `attic/` (o pacote e o comando se chamavam `organizer` até 30/11/2026), com 42 testes em `tests/`. Rodou de ponta a ponta no Linux com discos simulados; os 3 testes da interface web só rodam onde o FastAPI estiver instalado.
 
 | Módulo | Faz |
 | --- | --- |
@@ -82,7 +82,12 @@ Código em `attic/`, com 19 testes em `tests/`, todos passando. Rodou de ponta a
 | `duplicates.py` | Grupos, resumo do espaço recuperável, escolha do arquivo a manter (metadados > caminho descritivo > mais antigo); a escolha do usuário sobrevive ao `auto_resolve` |
 | `reports.py` | Totais por disco, tipo e ano; trabalho pendente |
 | `cli.py` | `register`, `volumes`, `scan`, `metadata`, `hash`, `dupes`, `report`, `serve` |
-| `web/` | Dashboard (`/`) e revisão de duplicatas (`/duplicates`, com filtro por tipo, paginação e botão "Keep this one") |
+| `folders.py` | Pastas cujo conteúdo inteiro existe em outra pasta (idênticas ou contidas); só a maior é listada; uma decisão muda o keeper de todos os arquivos |
+| `visual.py` | Uma leitura por foto gera miniatura (cache ao lado do catálogo) e pHash de 64 bits; vídeo: um frame via ffmpeg; HEIC com `pillow-heif` opcional |
+| `similar.py` | Quase-duplicatas: busca por distância de Hamming (índice por blocos, sem comparar todos com todos), grupos por união; sugere a maior resolução; decisão por arquivo |
+| `pairs.py` | Pares RAW + JPEG (mesmo nome-base + mesma data, ou mesma pasta quando falta data) |
+| `db.py` | Migrações de schema (`MIGRATIONS`); o catálogo está na v2 |
+| `web/` | Dashboard (`/`), duplicatas com miniaturas (`/duplicates`), pastas duplicadas (`/folders`), fotos parecidas (`/similar`) e `/thumbs/{id}` |
 
 **Fluxo de uso:** veja `README.md`.
 
@@ -104,11 +109,10 @@ Código em `attic/`, com 19 testes em `tests/`, todos passando. Rodou de ponta a
 - Instalar Python, ExifTool e as dependências; rodar `pytest`.
 - Testar com um cartão de memória pequeno e depois com um HD; corrigir o que aparecer na lista da seção 4.
 
-### Etapa 1 — Completar a Fase 2
-- **Quase-duplicatas de fotos:** pHash (ex.: lib `imagehash` + Pillow + `pillow-heif` para HEIC), agrupamento por distância de Hamming e tela lado a lado sugerindo a maior resolução.
-- **Pares RAW + JPEG** do mesmo clique (mesmo nome-base + mesma data de captura) tratados como par, não duplicata.
-- **Pastas inteiras duplicadas:** detectar diretórios cujo conjunto de hashes é igual (ou subconjunto) e oferecer uma decisão única.
-- **Miniaturas** em cache local (fora dos discos de origem), para revisar com o disco desconectado. Vídeo: um frame via ffmpeg.
+### Etapa 1 — Completar a Fase 2 (feito em 30/11/2026, falta validar no Windows)
+- Pastas duplicadas, quase-duplicatas por pHash, pares RAW + JPEG e miniaturas: implementados (ver seção 4).
+- Ainda não feito: quase-duplicatas de **vídeo** (mesma duração e data com resolução diferente) e miniatura de **RAW** (prévia embutida via ExifTool `-PreviewImage`).
+- A distância padrão do pHash (6 bits de 64) precisa ser calibrada com fotos reais.
 
 ### Etapa 2 — Fase 3 (organização)
 - Tabela de **destinos propostos** (`file_id → target_path, reason, confidence, status`) e tabela de **regras do usuário**.

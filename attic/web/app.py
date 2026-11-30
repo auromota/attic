@@ -5,10 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from .. import db, duplicates, reports, volumes
+from .. import config, db, duplicates, folders, reports, similar, visual, volumes
 from ..config import MEDIA_KINDS
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
@@ -20,8 +20,17 @@ def create_app(db_path: Path | str) -> FastAPI:
     templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
     templates.env.filters["bytes"] = reports.human_bytes
 
+    thumbs_root = config.thumbs_dir(Path(db_path))
+
     def open_db():
         return db.connect(db_path)
+
+    @app.get("/thumbs/{file_id}")
+    def thumbnail(file_id: int):
+        path = visual.thumb_path(thumbs_root, file_id)
+        if not path.is_file():
+            raise HTTPException(404, "No thumbnail")
+        return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "max-age=86400"})
 
     @app.get("/", response_class=HTMLResponse)
     def dashboard(request: Request):
@@ -74,5 +83,80 @@ def create_app(db_path: Path | str) -> FastAPI:
             conn.close()
         target = back if back.startswith("/duplicates") else "/duplicates"
         return RedirectResponse(f"{target}#g-{full_hash}", status_code=303)
+
+    @app.get("/similar", response_class=HTMLResponse)
+    def similar_list(request: Request, page: int = 1, show: str = "open"):
+        page = max(page, 1)
+        conn = open_db()
+        try:
+            groups = similar.list_groups(
+                conn, limit=PAGE_SIZE + 1, offset=(page - 1) * PAGE_SIZE, undecided_only=show != "all"
+            )
+            summary = similar.summary(conn)
+        finally:
+            conn.close()
+        context = {
+            "groups": groups[:PAGE_SIZE],
+            "has_next": len(groups) > PAGE_SIZE,
+            "page": page,
+            "show": show,
+            "summary": summary,
+        }
+        return templates.TemplateResponse(request, "similar.html", context)
+
+    @app.post("/similar/{group_id}")
+    def decide_similar(
+        group_id: int,
+        action: str = Form(...),
+        keep: list[int] = Form(default=[]),
+        back: str = Form("/similar"),
+    ):
+        conn = open_db()
+        try:
+            if action == "suggested":
+                similar.accept_suggestion(conn, group_id)
+            elif action == "all":
+                group = similar.get_group(conn, group_id)
+                if group is None:
+                    raise ValueError("Unknown similar group.")
+                similar.decide(conn, group_id, {v["file"]["id"] for v in group["versions"]})
+            elif action == "selected":
+                similar.decide(conn, group_id, set(keep))
+            else:
+                raise ValueError("Unknown action.")
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
+        finally:
+            conn.close()
+        target = back if back.startswith("/similar") else "/similar"
+        return RedirectResponse(target, status_code=303)
+
+    @app.get("/folders", response_class=HTMLResponse)
+    def folder_list(request: Request, page: int = 1):
+        page = max(page, 1)
+        conn = open_db()
+        try:
+            rows = folders.list_folder_duplicates(conn, limit=PAGE_SIZE + 1, offset=(page - 1) * PAGE_SIZE)
+            summary = folders.summary(conn)
+        finally:
+            conn.close()
+        context = {"rows": rows[:PAGE_SIZE], "has_next": len(rows) > PAGE_SIZE, "page": page, "summary": summary}
+        return templates.TemplateResponse(request, "folders.html", context)
+
+    @app.post("/folders/{row_id}/prefer")
+    def prefer_folder(row_id: int, keep: str = Form(...), back: str = Form("/folders")):
+        conn = open_db()
+        try:
+            row = conn.execute("SELECT * FROM folder_duplicates WHERE id = ?", (row_id,)).fetchone()
+            if row is None or keep not in ("this", "other"):
+                raise HTTPException(400, "Unknown folder or choice")
+            this = (row["volume_id"], row["rel_dir"])
+            other = (row["other_volume_id"], row["other_rel_dir"])
+            kept, dropped = (this, other) if keep == "this" else (other, this)
+            folders.prefer_folder(conn, keep=kept, drop=dropped)
+        finally:
+            conn.close()
+        target = back if back.startswith("/folders") else "/folders"
+        return RedirectResponse(f"{target}#f-{row_id}", status_code=303)
 
     return app

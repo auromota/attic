@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS schema_info (
@@ -108,16 +108,85 @@ def connect(db_path: Path | str) -> sqlite3.Connection:
     return conn
 
 
+# Each entry upgrades the catalog from version N-1 to N. Never edit a released
+# migration: add a new one, so existing catalogs keep upgrading in order.
+MIGRATIONS: dict[int, str] = {
+    2: """
+-- Phase 2b: perceptual hashes, thumbnails, RAW+JPEG pairs, similar photos and duplicate folders.
+ALTER TABLE files ADD COLUMN phash INTEGER;            -- 64-bit perceptual hash, stored signed
+ALTER TABLE files ADD COLUMN visual_status TEXT NOT NULL DEFAULT 'skipped'; -- pending | done | flat | error | skipped
+ALTER TABLE files ADD COLUMN visual_error TEXT;
+ALTER TABLE files ADD COLUMN has_thumb INTEGER NOT NULL DEFAULT 0;
+UPDATE files SET visual_status = 'pending' WHERE media_kind IN ('image', 'video');
+CREATE INDEX IF NOT EXISTS ix_files_visual ON files(visual_status);
+
+-- RAW and JPEG files of the same shot. Recomputed by `attic pairs`.
+CREATE TABLE IF NOT EXISTS raw_jpeg_pairs (
+    raw_file_id   INTEGER NOT NULL REFERENCES files(id),
+    jpeg_file_id  INTEGER NOT NULL REFERENCES files(id),
+    matched_by    TEXT NOT NULL,                -- capture_date | same_folder
+    PRIMARY KEY (raw_file_id, jpeg_file_id)
+);
+
+-- Groups of visually similar photos. Recomputed by `attic similar`.
+CREATE TABLE IF NOT EXISTS similar_groups (
+    file_id   INTEGER PRIMARY KEY REFERENCES files(id),
+    group_id  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_similar_group ON similar_groups(group_id);
+
+-- What the user decided for each file of a similar group. Per file, so it
+-- survives regrouping.
+CREATE TABLE IF NOT EXISTS similar_decisions (
+    file_id     INTEGER PRIMARY KEY REFERENCES files(id),
+    decision    TEXT NOT NULL CHECK (decision IN ('keep', 'discard')),
+    decided_at  TEXT NOT NULL
+);
+
+-- Folders whose whole content also exists in another folder. Recomputed by `attic dupes`.
+CREATE TABLE IF NOT EXISTS folder_duplicates (
+    id               INTEGER PRIMARY KEY,
+    volume_id        INTEGER NOT NULL REFERENCES volumes(id),
+    rel_dir          TEXT NOT NULL,             -- '' is the volume root
+    file_count       INTEGER NOT NULL,
+    bytes            INTEGER NOT NULL,
+    other_volume_id  INTEGER NOT NULL REFERENCES volumes(id),
+    other_rel_dir    TEXT NOT NULL,
+    identical        INTEGER NOT NULL           -- 1 when the other folder holds exactly the same content
+);
+
+-- One decision per folder pair: "keep the copies in A, not in B".
+CREATE TABLE IF NOT EXISTS folder_decisions (
+    id                INTEGER PRIMARY KEY,
+    keep_volume_id    INTEGER NOT NULL REFERENCES volumes(id),
+    keep_rel_dir      TEXT NOT NULL,
+    drop_volume_id    INTEGER NOT NULL REFERENCES volumes(id),
+    drop_rel_dir      TEXT NOT NULL,
+    files_changed     INTEGER NOT NULL,
+    decided_at        TEXT NOT NULL
+);
+""",
+}
+
+
 def init_schema(conn: sqlite3.Connection) -> None:
+    """Create a new catalog or upgrade an older one to SCHEMA_VERSION."""
     conn.executescript(SCHEMA)
     row = conn.execute("SELECT version FROM schema_info").fetchone()
     if row is None:
-        conn.execute("INSERT INTO schema_info(version) VALUES (?)", (SCHEMA_VERSION,))
-    elif row["version"] != SCHEMA_VERSION:
+        conn.execute("INSERT INTO schema_info(version) VALUES (1)")
+        version = 1
+    else:
+        version = row["version"]
+    if version > SCHEMA_VERSION:
         raise RuntimeError(
-            f"Catalog schema version {row['version']} is not supported (expected {SCHEMA_VERSION})."
+            f"Catalog schema version {version} is newer than this program ({SCHEMA_VERSION}). Update Attic."
         )
     conn.commit()
+    while version < SCHEMA_VERSION:
+        version += 1
+        # executescript commits first; the script itself runs as one transaction.
+        conn.executescript(f"BEGIN;\n{MIGRATIONS[version]}\nUPDATE schema_info SET version = {version};\nCOMMIT;")
 
 
 @contextmanager

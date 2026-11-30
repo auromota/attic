@@ -6,7 +6,7 @@
   <div class="card"><div class="label">Cataloged</div><div class="value">{{ overview.bytes|bytes }}</div><div class="muted">{{ "{:,}".format(overview.files) }} files</div></div>
   <div class="card"><div class="label">Unique content</div><div class="value">{{ overview.unique_bytes|bytes }}</div><div class="muted">after removing exact duplicates</div></div>
   <div class="card"><div class="label">Reclaimable (duplicates)</div><div class="value">{{ overview.redundant_bytes|bytes }}</div><div class="muted">{{ "{:,}".format(overview.redundant_files) }} redundant copies</div></div>
-  <div class="card"><div class="label">Pending work</div><div class="value">{{ "{:,}".format(overview.hash_pending) }}</div><div class="muted">to hash · {{ "{:,}".format(overview.metadata_pending) }} metadata</div></div>
+  <div class="card"><div class="label">Pending work</div><div class="value">{{ "{:,}".format(overview.hash_pending) }}</div><div class="muted">to hash · {{ "{:,}".format(overview.metadata_pending) }} metadata · {{ "{:,}".format(overview.visual_pending) }} thumbnails</div></div>
 </div>
 
 <h2>Drives</h2>

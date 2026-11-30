@@ -10,6 +10,7 @@ Full specification: `docs/SPEC.md` (Portuguese). Handoff notes: `docs/HANDOFF.md
 - Never commit or stage files unless explicitly asked.
 - Python 3.11+, standard library first; dependencies listed in `pyproject.toml`.
 - Run `pytest` after every change.
+- Schema changes go in `db.MIGRATIONS` (never edit a released migration).
 
 ## Non-negotiable safety rules
 
@@ -21,8 +22,7 @@ Full specification: `docs/SPEC.md` (Portuguese). Handoff notes: `docs/HANDOFF.md
 
 ## Next steps
 
-1. Validate phases 1–2 against real drives (ExifTool on PATH, serial detection, long paths).
-2. Near-duplicate photos (perceptual hash) and RAW+JPEG pairing.
-3. Phase 3: organization rules, event grouping, local CLIP classification on the GPU.
-4. Phase 4: selective AV1 encoding with NVENC, metadata restored with ExifTool.
-5. Phase 5: staged copy into the Sync folder with hash verification.
+1. Validate phases 1–2b against real drives (`docs/WINDOWS-VALIDATION.md`).
+2. Phase 3: organization rules, event grouping, local CLIP classification on the GPU.
+3. Phase 4: selective AV1 encoding with NVENC, metadata restored with ExifTool.
+4. Phase 5: staged copy into the Sync folder with hash verification.

@@ -1,4 +1,4 @@
-# Roteiro de validação no Windows (Fases 1 e 2)
+# Roteiro de validação no Windows (Fases 1, 2 e 2b)
 
 Objetivo: confirmar no PC real tudo o que só foi testado no Linux ou com mock.
 Comece por um cartão de memória pequeno e só depois passe para um HD grande.
@@ -9,11 +9,12 @@ Anote o resultado de cada item (ok / falhou + mensagem).
 ```powershell
 python --version                 # 3.11 ou mais novo
 exiftool -ver                    # deve imprimir a versão
+ffmpeg -version                  # winget install Gyan.FFmpeg
 cd caminho\do\attic
 python -m venv .venv
 .venv\Scripts\activate
-pip install -e ".[dev]"
-pytest                           # esperado: 19 passed
+pip install -e ".[dev,heic]"
+pytest                           # esperado: 42 passed
 ```
 
 ExifTool: as versões recentes para Windows vêm num zip com `exiftool(-k).exe` **e** a pasta
@@ -29,7 +30,7 @@ $env:ATTIC_DB = "$HOME\attic\catalog-teste.db"
 
 ```powershell
 attic register "Cartao teste" F:\
-attic volumes                # a coluna serial deve vir preenchida (8 dígitos hex)
+attic volumes                    # a coluna serial deve vir preenchida (8 dígitos hex)
 attic scan "Cartao teste"
 attic metadata
 attic report
@@ -75,9 +76,33 @@ attic serve                  # abrir http://localhost:8765
 - [ ] Na tela `/duplicates`, "Keep this one" muda a escolha, e ela persiste após rodar `attic dupes` de novo.
 - [ ] Pelo Mac: `attic serve --host 0.0.0.0` e abrir `http://IP-do-PC:8765` (o Firewall do Windows vai perguntar).
 
-## 5. HD grande (depois que o cartão passar)
+## 5. Miniaturas, fotos parecidas, pastas e RAW
 
-- [ ] Anote o tempo de `scan`, `metadata` e `hash`, a quantidade de arquivos e o tamanho do `catalog-teste.db`.
+Use o cartão do item 1. Para ter casos reais, copie para uma pasta do pendrive:
+uma pasta inteira do cartão, 3–4 fotos reenviadas pelo WhatsApp (que recomprime) e, se tiver,
+uma foto de iPhone (HEIC) e um par RAW + JPEG.
+
+```powershell
+attic hash
+attic dupes                      # agora lista também as pastas duplicadas
+attic visual                     # miniaturas vão para $HOME\attic\thumbs (ao lado do catálogo)
+attic similar
+attic pairs
+attic serve
+```
+
+- [ ] `visual` termina sem erros nas fotos e vídeos normais; HEIC entra (se falhar, anote a mensagem).
+- [ ] Vídeo de celular na vertical: a miniatura aparece em pé.
+- [ ] Em `/duplicates` aparecem as miniaturas.
+- [ ] Em `/folders`, a pasta copiada aparece como "identical" ao lado da original; o botão muda o keeper.
+- [ ] Em `/similar`, as fotos do WhatsApp aparecem no grupo da original, e a original vem sugerida.
+- [ ] **Falsos positivos:** algum grupo junta fotos diferentes (ex.: duas fotos parecidas da mesma cena)?
+      Anote quantos. Se houver muitos, teste `attic similar --distance 4`; se faltar foto recomprimida, `--distance 8`.
+- [ ] `pairs` encontra os pares RAW + JPEG.
+
+## 6. HD grande (depois que o cartão passar)
+
+- [ ] Anote o tempo de `scan`, `metadata`, `hash`, `visual` e `similar`, a quantidade de arquivos, o tamanho do `catalog-teste.db` e da pasta `thumbs`.
 - [ ] Interrompa o `scan` com Ctrl+C no meio e rode de novo: ele tem que terminar normalmente.
 - [ ] Se o HD foi disco de sistema de um Windows antigo: o `scan` deve dizer "Skipped N junctions/links"
       e **não** pode listar nada de `C:\Users` do PC atual.
@@ -85,4 +110,4 @@ attic serve                  # abrir http://localhost:8765
 
 ## O que mandar de volta para o agente
 
-A lista acima com ok/falhou, a saída completa de qualquer comando que falhou e os tempos do item 5.
+A lista acima com ok/falhou, a saída completa de qualquer comando que falhou e os tempos do item 6.

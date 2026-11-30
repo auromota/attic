@@ -65,6 +65,24 @@ MEDIA_KINDS: dict[str, set[str]] = {
 # Kinds whose metadata is extracted with ExifTool.
 METADATA_KINDS = {"image", "raw", "video"}
 
+# Kinds that get a thumbnail (and, for images, a perceptual hash).
+VISUAL_KINDS = {"image", "video"}
+
+# Thumbnails: longest edge in pixels and JPEG quality. Stored next to the catalog,
+# never on the source drives.
+THUMB_SIZE = 320
+THUMB_QUALITY = 80
+
+# Two photos are "similar" when their perceptual hashes differ in at most this many bits (of 64).
+SIMILAR_MAX_DISTANCE = 6
+
+# A folder must hold at least this many files to be reported as a duplicate folder.
+FOLDER_MIN_FILES = 2
+
+
+def thumbs_dir(db_path: Path) -> Path:
+    return Path(db_path).parent / "thumbs"
+
 _EXTENSION_TO_KIND = {ext: kind for kind, exts in MEDIA_KINDS.items() for ext in exts}
 
 

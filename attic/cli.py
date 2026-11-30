@@ -6,7 +6,10 @@ Typical session with a drive plugged in as E:
     attic scan "HD Seagate azul"
     attic metadata
     attic hash
-    attic dupes
+    attic dupes      # exact duplicates and duplicate folders
+    attic visual     # thumbnails + perceptual hashes
+    attic similar    # near-duplicate photos
+    attic pairs      # RAW + JPEG of the same shot
     attic serve
 """
 
@@ -16,7 +19,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import config, db, duplicates, hashing, metadata, reports, scanner, volumes
+from . import config, db, duplicates, folders, hashing, metadata, pairs, reports, scanner, similar, volumes
 from .reports import human_bytes
 
 
@@ -112,6 +115,56 @@ def cmd_dupes(conn, args) -> int:
         for row in group["files"]:
             mark = "KEEP" if row["id"] == group["keeper_file_id"] else "    "
             print(f"  {mark} [{row['volume_name']}] {row['rel_path']}")
+
+    found = folders.find_folder_duplicates(conn)
+    info = folders.summary(conn)
+    print(f"\n{found:,} folders whose whole content is also somewhere else ({info['identical']:,} identical copies), "
+          f"{human_bytes(info['bytes'])}.")
+    for row in folders.list_folder_duplicates(conn, limit=args.top):
+        relation = "identical to" if row["identical"] else "contained in"
+        print(f"  [{row['volume_name']}] {row['rel_dir'] or '(whole drive)'}  ({row['file_count']:,} files, "
+              f"{human_bytes(row['bytes'])})  {relation}  [{row['other_volume_name']}] {row['other_rel_dir'] or '(whole drive)'}")
+    return 0
+
+
+def cmd_visual(conn, args) -> int:
+    from . import visual
+
+    if args.retry_errors:
+        print(f"{visual.retry_errors(conn):,} files with errors queued again.")
+
+    def progress(stats: visual.VisualStats) -> None:
+        _print_line(f"Thumbnails: {stats.done:,}/{stats.total:,}  {stats.errors} errors")
+
+    try:
+        stats = visual.process_pending(conn, config.thumbs_dir(args.db), progress=progress)
+    except KeyboardInterrupt:
+        print("\nInterrupted. Progress was saved.")
+        return 130
+    print(f"\nThumbnails done for {stats.done - stats.errors:,} files; {stats.errors} errors; "
+          f"{stats.flat:,} too uniform to compare; {stats.skipped_disconnected:,} waiting for offline drives.")
+    if stats.skipped_unsupported:
+        reasons = []
+        if not visual.HEIF_SUPPORTED:
+            reasons.append('HEIC needs pillow-heif: pip install -e ".[heic]"')
+        if stats.ffmpeg_missing:
+            reasons.append("videos need ffmpeg on PATH")
+        print(f"{stats.skipped_unsupported:,} files waiting: " + "; ".join(reasons))
+    return 0
+
+
+def cmd_similar(conn, args) -> int:
+    found = similar.find_similar(conn, max_distance=args.distance)
+    info = similar.summary(conn)
+    print(f"{found:,} groups of similar photos ({info.photos:,} photos, {info.undecided:,} groups to review). "
+          "Review them in the web dashboard: attic serve")
+    return 0
+
+
+def cmd_pairs(conn, args) -> int:
+    pairs.find_pairs(conn)
+    info = pairs.summary(conn)
+    print(f"{info['pairs']:,} RAW + JPEG pairs; {info['raws_without_jpeg']:,} RAW files without a JPEG.")
     return 0
 
 
@@ -120,7 +173,8 @@ def cmd_report(conn, args) -> int:
     print(f"Catalog: {data['files']:,} files, {human_bytes(data['bytes'])}")
     print(f"Duplicates: {human_bytes(data['redundant_bytes'])} in {data['redundant_files']:,} redundant copies")
     print(f"Unique content: {human_bytes(data['unique_bytes'])}")
-    print(f"Pending: {data['hash_pending']:,} files to hash, {data['metadata_pending']:,} to read metadata")
+    print(f"Pending: {data['hash_pending']:,} files to hash, {data['metadata_pending']:,} to read metadata, "
+          f"{data['visual_pending']:,} to thumbnail")
     print("\nBy kind:")
     for row in reports.kind_totals(conn):
         print(f"  {row['media_kind']:<11} {row['files']:>9,} files  {human_bytes(row['bytes']):>10}")
@@ -162,9 +216,21 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("hash", help="hash files that may have duplicates")
     p.set_defaults(func=cmd_hash)
 
-    p = sub.add_parser("dupes", help="choose keepers and list the biggest duplicate groups")
+    p = sub.add_parser("dupes", help="choose keepers, list the biggest duplicate groups and duplicate folders")
     p.add_argument("--top", type=int, default=10)
     p.set_defaults(func=cmd_dupes)
+
+    p = sub.add_parser("visual", help="make thumbnails and perceptual hashes (images and videos)")
+    p.add_argument("--retry-errors", action="store_true", help="try again files that failed before")
+    p.set_defaults(func=cmd_visual)
+
+    p = sub.add_parser("similar", help="group near-duplicate photos (run after visual)")
+    p.add_argument("--distance", type=int, default=None,
+                   help=f"max differing bits out of 64 (default {config.SIMILAR_MAX_DISTANCE}; higher finds more, with more false matches)")
+    p.set_defaults(func=cmd_similar)
+
+    p = sub.add_parser("pairs", help="pair RAW and JPEG files of the same shot (run after metadata)")
+    p.set_defaults(func=cmd_pairs)
 
     p = sub.add_parser("report", help="catalog summary")
     p.set_defaults(func=cmd_report)

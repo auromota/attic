@@ -61,7 +61,8 @@ def pending_work(conn: sqlite3.Connection) -> dict[str, int]:
              GROUP BY size HAVING COUNT(*) > 1) s ON s.size = f.size
            WHERE f.missing = 0 AND f.partial_hash IS NULL AND f.hash_error IS NULL) AS hash_pending,
           (SELECT COUNT(*) FROM files WHERE missing = 0 AND metadata_status = 'pending') AS metadata_pending,
-          (SELECT COUNT(*) FROM files WHERE hash_error IS NOT NULL) AS hash_errors
+          (SELECT COUNT(*) FROM files WHERE hash_error IS NOT NULL) AS hash_errors,
+          (SELECT COUNT(*) FROM files WHERE missing = 0 AND visual_status = 'pending') AS visual_pending
         """
     ).fetchone()
     return dict(row)

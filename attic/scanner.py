@@ -24,9 +24,9 @@ ProgressCallback = Callable[["ScanStats"], None]
 
 UPSERT_FILE = """
 INSERT INTO files (volume_id, rel_path, name, extension, media_kind, size, mtime, ctime, last_seen_scan, missing,
-                   metadata_status)
+                   metadata_status, visual_status)
 VALUES (:volume_id, :rel_path, :name, :extension, :media_kind, :size, :mtime, :ctime, :scan_id, 0,
-        :metadata_status)
+        :metadata_status, :visual_status)
 ON CONFLICT (volume_id, rel_path) DO UPDATE SET
     last_seen_scan = excluded.last_seen_scan,
     missing = 0,
@@ -39,6 +39,10 @@ ON CONFLICT (volume_id, rel_path) DO UPDATE SET
     full_hash       = CASE WHEN files.size = excluded.size AND files.mtime = excluded.mtime THEN files.full_hash ELSE NULL END,
     hash_error      = CASE WHEN files.size = excluded.size AND files.mtime = excluded.mtime THEN files.hash_error ELSE NULL END,
     metadata_status = CASE WHEN files.size = excluded.size AND files.mtime = excluded.mtime THEN files.metadata_status ELSE excluded.metadata_status END,
+    phash           = CASE WHEN files.size = excluded.size AND files.mtime = excluded.mtime THEN files.phash ELSE NULL END,
+    visual_error    = CASE WHEN files.size = excluded.size AND files.mtime = excluded.mtime THEN files.visual_error ELSE NULL END,
+    has_thumb       = CASE WHEN files.size = excluded.size AND files.mtime = excluded.mtime THEN files.has_thumb ELSE 0 END,
+    visual_status   = CASE WHEN files.size = excluded.size AND files.mtime = excluded.mtime THEN files.visual_status ELSE excluded.visual_status END,
     size = excluded.size,
     mtime = excluded.mtime
 """
@@ -162,6 +166,7 @@ def scan_volume(
                         "ctime": getattr(st, "st_birthtime", None) or st.st_ctime,
                         "scan_id": stats.scan_id,
                         "metadata_status": "pending" if kind in config.METADATA_KINDS else "skipped",
+                        "visual_status": "pending" if kind in config.VISUAL_KINDS else "skipped",
                     }
                 )
                 stats.files_seen += 1

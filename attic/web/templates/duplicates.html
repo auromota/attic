@@ -19,6 +19,7 @@
   </div>
   {% for f in g.files %}
   <div class="file {% if f.id == g.keeper_file_id %}keep{% endif %}">
+    {% if f.has_thumb %}<img class="thumb" src="/thumbs/{{ f.id }}" loading="lazy" alt="">{% endif %}
     <div class="path">{{ f.rel_path }}<div class="vol">{{ f.volume_name }}{% if f.capture_date %} · captured {{ f.capture_date }}{% endif %}{% if f.camera_model %} · {{ f.camera_model }}{% endif %}</div></div>
     {% if f.id == g.keeper_file_id %}
       <span class="pill on">keep</span>

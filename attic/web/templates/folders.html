@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Duplicate folders · Attic{% endblock %}
+{% block nav_folders %}active{% endblock %}
+{% block content %}
+<h1>Duplicate folders</h1>
+<p class="muted">{{ "{:,}".format(summary.folders) }} folders · {{ summary.bytes|bytes }} whose whole content also exists in another folder.
+  One click decides every file in the folder. Nothing is moved or deleted: this only changes which copy is kept.</p>
+
+{% for r in rows %}
+<div class="group" id="f-{{ r.id }}">
+  <div class="group-head">
+    <span><strong>{{ r.file_count }} files</strong> · {{ r.bytes|bytes }}</span>
+    <span class="muted">{{ "identical" if r.identical else "all files also in the other folder" }}{% if r.kept %} · decided{% endif %}</span>
+  </div>
+  <div class="file {% if r.kept == 'this' %}keep{% endif %}">
+    <div class="path">{{ r.rel_dir or "(whole drive)" }}<div class="vol">{{ r.volume_name }}</div></div>
+    {% if r.kept == 'this' %}<span class="pill on">kept</span>{% endif %}
+  </div>
+  <div class="file {% if r.kept == 'other' %}keep{% endif %}">
+    <div class="path">{{ r.other_rel_dir or "(whole drive)" }}<div class="vol">{{ r.other_volume_name }}{% if not r.identical %} · has more files{% endif %}</div></div>
+    {% if r.kept == 'other' %}<span class="pill on">kept</span>{% endif %}
+  </div>
+  <div class="actions" style="padding-top:12px">
+    <form method="post" action="/folders/{{ r.id }}/prefer">
+      <input type="hidden" name="keep" value="this"><input type="hidden" name="back" value="/folders?page={{ page }}">
+      <button type="submit">Keep “{{ r.rel_dir or r.volume_name }}”</button>
+    </form>
+    <form method="post" action="/folders/{{ r.id }}/prefer">
+      <input type="hidden" name="keep" value="other"><input type="hidden" name="back" value="/folders?page={{ page }}">
+      <button type="submit">Keep “{{ r.other_rel_dir or r.other_volume_name }}”</button>
+    </form>
+  </div>
+</div>
+{% else %}
+<p class="muted">No duplicate folders found yet. Run <code>attic hash</code> and then <code>attic dupes</code>.</p>
+{% endfor %}
+
+<div class="pager">
+  {% if page > 1 %}<a href="/folders?page={{ page - 1 }}">← Previous</a>{% endif %}
+  {% if has_next %}<a href="/folders?page={{ page + 1 }}">Next →</a>{% endif %}
+</div>
+{% endblock %}
