@@ -155,6 +155,8 @@ O Sync não tem API pública nem suporte no rclone. Por isso, o programa não fa
 3. **Upload pelo app do Sync:** o programa acompanha se a fila do app esvaziou antes de liberar o próximo lote.
 4. **Liberação de espaço:** só depois de o lote constar como sincronizado. Vale avaliar a pasta Vault do Sync, pensada para arquivamento sem manter cópia local (a confirmar).
 
+**O que sobe (decidido em 30/11/2026):** tudo o que foi confirmado e tudo o que está em `_Triagem`, que sobe como `_Triagem`. O `_Para Apagar` não é copiado para lugar nenhum: vira uma lista revisável, e esses arquivos (incluindo os originais dos vídeos convertidos) continuam nos HDs antigos até você aposentá-los.
+
 **Espaço de trabalho:** é preciso um disco de destino com folga para pelo menos um lote grande (sugestão: 1 a 2 TB livres).
 
 **Tempo de upload:** a 100 Mbit/s reais, 1 TB leva cerca de 23 horas; o total pode levar semanas. A fila precisa tolerar dias de execução.

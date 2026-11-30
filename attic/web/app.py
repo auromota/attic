@@ -5,10 +5,11 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from .. import config, dates, db, duplicates, events, folders, plan, reports, similar, visual, volumes
+from .. import (config, consolidate, dates, db, duplicates, encode, events, folders, plan, reports, settings,
+               similar, video, visual, volumes)
 from ..config import MEDIA_KINDS
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
@@ -273,5 +274,114 @@ def create_app(db_path: Path | str) -> FastAPI:
         finally:
             conn.close()
         return RedirectResponse(_back(back, "/dates"), status_code=303)
+
+    @app.get("/video", response_class=HTMLResponse)
+    def video_view(request: Request):
+        conn = open_db()
+        try:
+            context = {
+                "folders": video.folder_summary(conn)[:60],
+                "top": video.candidates(conn)[:40],
+                "review": encode.list_jobs(conn, status="done", is_test=False, limit=PAGE_SIZE),
+                "tests": encode.list_jobs(conn, is_test=True, limit=200),
+                "failed": encode.list_jobs(conn, status="failed", limit=20),
+                "summary": encode.summary(conn),
+                "preset": encode.current_preset(conn),
+            }
+        finally:
+            conn.close()
+        return templates.TemplateResponse(request, "video.html", context)
+
+    @app.post("/video/mark")
+    def video_mark(path: str = Form(""), mark: str = Form(...)):
+        conn = open_db()
+        try:
+            video.set_mark(conn, path, None if mark == "clear" else mark)
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
+        finally:
+            conn.close()
+        return RedirectResponse("/video", status_code=303)
+
+    @app.post("/video/jobs/{job_id}")
+    def video_decide(job_id: int, action: str = Form(...)):
+        conn = open_db()
+        try:
+            if action == "use_preset":
+                job = conn.execute("SELECT preset FROM encode_jobs WHERE id = ?", (job_id,)).fetchone()
+                if job is None:
+                    raise ValueError("Unknown job.")
+                settings.set_value(conn, "encode_preset", job["preset"])
+            elif action in ("approve", "reject"):
+                encode.decide(conn, job_id, approve=action == "approve")
+            else:
+                raise ValueError("Unknown action.")
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
+        finally:
+            conn.close()
+        return RedirectResponse("/video", status_code=303)
+
+    @app.get("/compare/{job_id}/{side}")
+    def compare_frame(job_id: int, side: str):
+        if side not in ("original", "av1"):
+            raise HTTPException(404, "No such frame")
+        conn = open_db()
+        try:
+            work = settings.work_dir(conn, Path(db_path))
+        finally:
+            conn.close()
+        path = encode.compare_frames(work, job_id)[0 if side == "original" else 1]
+        if not path.is_file():
+            raise HTTPException(404, "No frame")
+        return FileResponse(path, media_type="image/jpeg")
+
+    @app.get("/sync", response_class=HTMLResponse)
+    def sync_view(request: Request):
+        conn = open_db()
+        try:
+            context = {
+                "sync_dir": settings.get(conn, "sync_dir"),
+                "work_dir": settings.work_dir(conn, Path(db_path)),
+                "pending": consolidate.pending_summary(conn),
+                "batches": consolidate.list_batches(conn)[:30],
+                "drives": consolidate.drive_report(conn),
+                "discards": len(consolidate.discard_rows(conn)),
+            }
+        finally:
+            conn.close()
+        return templates.TemplateResponse(request, "sync.html", context)
+
+    @app.post("/sync/batches/{batch_id}")
+    def sync_batch(batch_id: int, action: str = Form(...)):
+        conn = open_db()
+        try:
+            if action == "uploaded":
+                consolidate.mark_uploaded(conn, batch_id)
+            else:
+                raise ValueError("Copying and undoing run from the command line (they can take hours).")
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
+        finally:
+            conn.close()
+        return RedirectResponse("/sync", status_code=303)
+
+    @app.get("/discards.csv")
+    def discards_csv():
+        import csv
+        import io
+
+        conn = open_db()
+        try:
+            rows = consolidate.discard_rows(conn)
+        finally:
+            conn.close()
+        buffer = io.StringIO()
+        writer = csv.writer(buffer)
+        writer.writerow(["drive", "path", "size", "reason", "why"])
+        for row in rows:
+            writer.writerow([row["drive"], row["rel_path"], row["size"], row["reason"], row["why"]])
+        return PlainTextResponse("\ufeff" + buffer.getvalue(), media_type="text/csv",
+                                 headers={"Content-Disposition": "attachment; filename=discards.csv"})
 
     return app

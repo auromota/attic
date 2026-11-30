@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Videos · Attic{% endblock %}
+{% block nav_video %}active{% endblock %}
+{% block content %}
+<h1>Videos (AV1)</h1>
+<p class="muted">Nothing is compressed without your OK. Mark planned folders as <strong>compress</strong>, <strong>keep</strong>
+  (original) or <strong>later</strong>; a file follows its nearest marked folder. Then run <code>attic encode queue</code> and
+  <code>attic encode run</code> on the PC. Current preset: <code>{{ preset }}</code>.
+  Approved: {{ summary.approved }} ({{ summary.approved_saved|bytes }} saved) · to review: {{ summary.done }} · queued: {{ summary.queued }} · failed: {{ summary.failed }}</p>
+
+{% if review %}
+<h2>Review encodes</h2>
+{% for j in review %}
+<div class="group">
+  <div class="group-head">
+    <span><strong>{{ j.name }}</strong> · {{ j.width }}×{{ j.height }} {{ j.video_codec }}{% if j.hdr %} · HDR {{ j.hdr }}{% endif %}{% if j.bit_depth and j.bit_depth > 8 %} · {{ j.bit_depth }}-bit{% endif %}</span>
+    <span class="muted">{{ j.size|bytes }} → {{ j.output_size|bytes }} ({{ "%.0f"|format(j.ratio * 100) }}%) · {{ j.preset }}</span>
+  </div>
+  <div class="pair">
+    <div><img src="/compare/{{ j.id }}/original" loading="lazy" alt=""><div class="cap">original</div></div>
+    <div><img src="/compare/{{ j.id }}/av1" loading="lazy" alt=""><div class="cap">AV1</div></div>
+  </div>
+  <form class="actions" method="post" action="/video/jobs/{{ j.id }}">
+    {% if not j.metadata_restored %}<span class="warn">Metadata was not copied back (ExifTool missing?).</span>{% endif %}
+    {% if j.ratio >= 1 %}<span class="warn">The AV1 file is not smaller.</span>{% endif %}
+    <button type="submit" name="action" value="approve">Approve (use AV1)</button>
+    <button type="submit" name="action" value="reject">Keep the original</button>
+    <span class="tag">AV1 file: {{ j.output_path }}</span>
+  </form>
+</div>
+{% endfor %}
+{% endif %}
+
+{% if tests %}
+<h2>Preset test</h2>
+<p class="muted">The same videos with different presets. Open the files side by side in a player, then pick the preset.</p>
+{% for j in tests %}
+<div class="file">
+  <div class="path">{{ j.name }} · <strong>{{ j.preset }}</strong>
+    <div class="vol">{% if j.status == "done" %}{{ j.output_size|bytes }} ({{ "%.0f"|format(j.ratio * 100) }}% of {{ j.size|bytes }}) · {{ j.output_path }}{% else %}{{ j.status }}{% if j.error %}: {{ j.error }}{% endif %}{% endif %}</div></div>
+  {% if j.status == "done" %}
+  <form method="post" action="/video/jobs/{{ j.id }}"><button type="submit" name="action" value="use_preset">{% if j.preset == preset %}✓ in use{% else %}Use this preset{% endif %}</button></form>
+  {% endif %}
+</div>
+{% endfor %}
+{% endif %}
+
+<h2>Folders with compressible videos</h2>
+{% for g in folders %}
+<div class="file">
+  <div class="path">{{ g.folder }}
+    <div class="vol">{{ g.videos }} videos · {{ g.bytes|bytes }} · about {{ g.savings|bytes }} saved ·
+      {% for m, n in g.marks.items() if n %}{{ n }} {{ m }}{% if not loop.last %}, {% endif %}{% endfor %}</div></div>
+  <span class="marks">
+    {% for m in ["compress", "keep", "later"] %}
+    <form method="post" action="/video/mark"><input type="hidden" name="path" value="{{ g.folder }}"><button type="submit" name="mark" value="{{ m }}">{{ m }}</button></form>
+    {% endfor %}
+  </span>
+</div>
+{% else %}
+<p class="muted">No candidates yet. Run <code>attic video probe</code> and <code>attic plan</code>.</p>
+{% endfor %}
+<p class="muted">To mark a whole year or area, use the command line: <code>attic video mark "Galeria Pessoal/2019" compress</code>.</p>
+
+{% if top %}
+<h2>Biggest savings</h2>
+{% for v in top %}
+<div class="file">
+  {% if v.has_thumb %}<img class="thumb" src="/thumbs/{{ v.id }}" loading="lazy" alt="">{% endif %}
+  <div class="path">{{ v.planned_path }}
+    <div class="vol">{{ v.width }}×{{ v.height }} {{ v.video_codec }} · {{ v.size|bytes }} → about {{ v.estimate|bytes }} · <strong>{{ v.mark }}</strong>{% if v.mark_from is not none %} (from {{ v.mark_from or "everything" }}){% endif %}{% if v.job_status %} · encode {{ v.job_status }}{% endif %}</div></div>
+  <span class="marks">
+    {% for m in ["compress", "keep"] %}
+    <form method="post" action="/video/mark"><input type="hidden" name="path" value="{{ v.planned_path }}"><button type="submit" name="mark" value="{{ m }}">{{ m }}</button></form>
+    {% endfor %}
+  </span>
+</div>
+{% endfor %}
+{% endif %}
+
+{% if failed %}
+<h2>Failed</h2>
+{% for j in failed %}<div class="file"><div class="path">{{ j.name }}<div class="vol warn">{{ j.error }}</div></div></div>{% endfor %}
+<p class="muted">Retry with <code>attic encode queue --retry-failed</code>.</p>
+{% endif %}
+{% endblock %}

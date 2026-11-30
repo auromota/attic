@@ -69,12 +69,15 @@ O usuário também tem um Mac. Ele pode revisar pelo navegador, mas não renderi
   - **Pausa:** 6 horas sem fotos separam uma sessão da outra.
   - **Recebidas:** uma foto pessoal recebida vai para a subpasta `Recebidas` dentro do dia (ou do evento).
   - **Fuso dos vídeos:** a data UTC dos vídeos de celular é convertida pelo fuso do GPS; sem GPS, usa `America/Sao_Paulo`.
+  - **Regras explícitas:** as regras do usuário vêm antes de tudo, inclusive da galeria.
+  - **`_Para Apagar`:** não é copiado para lugar nenhum; vira uma lista (CSV), e os arquivos ficam nos HDs antigos.
+  - **`_Triagem`:** sobe para o Sync como `_Triagem`, sem precisar estar resolvida.
 
 ---
 
-## 4. O que já está implementado (Fases 1, 2, 2b e 3 sem a IA)
+## 4. O que já está implementado (Fases 1 a 5; falta o CLIP)
 
-Código em `attic/` (o pacote e o comando se chamavam `organizer` até 30/11/2026), com 89 testes em `tests/`. Rodou de ponta a ponta no Linux com discos simulados; os 4 testes da interface web só rodam onde o FastAPI estiver instalado.
+Código em `attic/` (o pacote e o comando se chamavam `organizer` até 30/11/2026), com 107 testes em `tests/`. Rodou de ponta a ponta no Linux com discos simulados; os 5 testes da interface web só rodam onde o FastAPI estiver instalado.
 
 | Módulo | Faz |
 | --- | --- |
@@ -96,6 +99,10 @@ Código em `attic/` (o pacote e o comando se chamavam `organizer` até 30/11/202
 | `dates.py` | Inferência de data: nome do arquivo, numeração vizinha, vizinhos na pasta, nome da pasta, mtime; confirmação por lote (pasta + data) |
 | `events.py` | Sugestão de viagens e dias cheios; nomes de pasta de evento; decisões preservadas entre execuções |
 | `plan.py` | Destino proposto por arquivo (fluxo da SPEC), regras do usuário, palavras-chave de pasta, triagem, `_Para Apagar`; confirmação em lote (galeria por mês) |
+| `video.py` | ffprobe (codec, bitrate, 10 bits, HDR), estimativa de economia, marcação por herança sobre a estrutura planejada |
+| `encode.py` | Fila AV1 persistente (NVENC ou SVT-AV1), áudio preservado (PCM → ALAC), cor/HDR, checagem de duração e decodificação completa, ExifTool, quadros antes/depois, aprovação, teste de preset |
+| `consolidate.py` | Lotes por pasta planejada com limite de tamanho, cópia com SHA-256 via pasta de staging, trava até o upload ser marcado, desfazer (move, nunca apaga), realocação, relatório de HDs que podem ser aposentados, lista de descartes |
+| `settings.py` | `sync_dir`, `work_dir`, `encode_preset` gravados no catálogo |
 | `ai.py` | Contrato do CLIP: rótulos, rotas por rótulo, `store_labels()`; o modelo ainda não roda (precisa do PC) |
 | `web/` | Dashboard (`/`), duplicatas com miniaturas (`/duplicates`), pastas duplicadas (`/folders`), fotos parecidas (`/similar`), datas (`/dates`), eventos (`/events`), plano (`/plan`) e `/thumbs/{id}` |
 
@@ -137,14 +144,20 @@ Plano original:
 - Depois do inventário real, **propor a subdivisão de cada área** ao usuário.
 - Por enquanto isso só gera o *plano* no catálogo; a cópia física acontece na Fase 5.
 
-### Etapa 3 — Fase 4 (AV1)
+### Etapa 3 — Fase 4 (AV1) — implementada em 30/11/2026
+Falta no PC: confirmar que o `av1_nvenc` funciona na RTX 5060 Ti com os presets `nvenc-cq28/32/36`, rodar o teste de preset com vídeos reais (4K, HDR, celular na vertical) e escolher. Limitações conhecidas: metadados de masterização HDR10 e camadas Dolby Vision não são preservados; trilhas de telemetria (GoPro) são descartadas.
+
+Plano original:
 - Marcação por herança (`Manter original` / `Comprimir` / `Decidir depois`) sobre a estrutura planejada.
 - Sugestão de candidatos via ffprobe (codec, bitrate, resolução), ordenada pela economia estimada.
 - **Teste de preset:** converter 3–4 vídeos reais com configurações diferentes (`av1_nvenc` com CQ/preset variados) e mostrar a comparação ao usuário.
 - Fila persistente de encode; preservar áudio, HDR e 10 bits; restaurar metadados com ExifTool; verificar a duração; mostrar o par antes/depois.
 - O original só vai para `_Para Apagar` depois da confirmação.
 
-### Etapa 4 — Fase 5 (consolidação e Sync)
+### Etapa 4 — Fase 5 (consolidação e Sync) — implementada em 30/11/2026
+Não dá para detectar pelo programa quando o app do Sync termina o upload: o usuário marca o lote como enviado. A pasta de staging fica ao lado da pasta do Sync (mesmo disco). Falta decidir o tamanho de lote, o disco de trabalho e o uso do Vault.
+
+Plano original:
 - Copiar em lotes para a pasta local do Sync seguindo o plano, com **verificação SHA-256** de cada cópia.
 - Log de movimentos (origem → destino, hash) que permita desfazer.
 - Liberar o próximo lote só depois de o app do Sync terminar o upload; avaliar a pasta **Vault** do Sync.

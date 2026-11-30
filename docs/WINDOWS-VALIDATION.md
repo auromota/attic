@@ -1,4 +1,4 @@
-# Roteiro de validação no Windows (Fases 1, 2, 2b e 3)
+# Roteiro de validação no Windows (Fases 1 a 5)
 
 Objetivo: confirmar no PC real tudo o que só foi testado no Linux ou com mock.
 Comece por um cartão de memória pequeno e só depois passe para um HD grande.
@@ -14,7 +14,7 @@ cd caminho\do\attic
 python -m venv .venv
 .venv\Scripts\activate
 pip install -e ".[dev,heic]"
-pytest                           # esperado: 89 passed
+pytest                           # esperado: 107 passed
 ```
 
 ExifTool: as versões recentes para Windows vêm num zip com `exiftool(-k).exe` **e** a pasta
@@ -115,7 +115,39 @@ attic serve                      # abas Dates, Events e Plan
       Anote os casos errados: eles vão virar palavras-chave ou regras.
 - [ ] Crie uma regra (`attic rule add "PastaX" "Trabalho/X"`), rode `attic plan` de novo e confira.
 
-## 7. HD grande (depois que o cartão passar)
+## 7. AV1 (Fase 4)
+
+```powershell
+attic video probe
+attic encode presets             # os nvenc-* não podem aparecer como "not available"
+attic video list
+```
+
+- [ ] Escolha 3–4 vídeos reais: um 4K da câmera, um de celular na vertical, um HDR (iPhone) e um com áudio PCM, se tiver.
+      Pegue os ids em `/video` ou no catálogo, rode `attic encode test <ids>` e depois `attic encode run`.
+- [ ] Compare os arquivos de `work\tests` num player, lado a lado, e escolha o preset (botão "Use this preset" em `/video`).
+- [ ] Em um vídeo aprovado: data, GPS e modelo da câmera aparecem nas propriedades do arquivo (ExifTool) e no Fotos/Mac.
+- [ ] O vídeo vertical continua em pé; o HDR continua HDR na TV ou no celular.
+- [ ] Anote a velocidade (minutos de vídeo por minuto de encode).
+
+## 8. Sync (Fase 5) — com uma pasta de teste primeiro
+
+Antes de usar a pasta real do Sync, faça com uma pasta comum:
+
+```powershell
+attic config sync_dir D:\teste-sync
+attic sync next --max-gb 5
+attic sync copy
+attic sync status
+attic sync undo 1                # os arquivos saem para a pasta work\undo, nada é apagado
+```
+
+- [ ] Os arquivos copiados abrem e têm a data original.
+- [ ] Repetir `attic sync copy` não copia de novo.
+- [ ] Depois, com a pasta real do Sync: um lote pequeno, esperar o app terminar, `attic sync uploaded <n>`.
+- [ ] `attic discards` gera um CSV que abre certo no Excel (acentos).
+
+## 9. HD grande (depois que o cartão passar)
 
 - [ ] Anote o tempo de `scan`, `metadata`, `hash`, `visual` e `similar`, a quantidade de arquivos, o tamanho do `catalog-teste.db` e da pasta `thumbs`.
 - [ ] Interrompa o `scan` com Ctrl+C no meio e rode de novo: ele tem que terminar normalmente.
@@ -125,4 +157,4 @@ attic serve                      # abas Dates, Events e Plan
 
 ## O que mandar de volta para o agente
 
-A lista acima com ok/falhou, a saída completa de qualquer comando que falhou e os tempos do item 7.
+A lista acima com ok/falhou, a saída completa de qualquer comando que falhou e os tempos do item 9.

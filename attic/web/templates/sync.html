@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Sync · Attic{% endblock %}
+{% block nav_sync %}active{% endblock %}
+{% block content %}
+<h1>Sync</h1>
+<p class="muted">Confirmed files are copied into the Sync folder in batches and checked with SHA-256; the Sync app uploads them.
+  <code>_Para Apagar</code> is never copied: it is only a list, and those files stay on the old drives.</p>
+
+<div class="cards">
+  <div class="card"><div class="label">Sync folder</div><div class="value" style="font-size:15px">{{ sync_dir or "not set" }}</div>
+    {% if not sync_dir %}<div class="muted">attic config sync_dir "C:\Users\you\Sync"</div>{% endif %}</div>
+  <div class="card"><div class="label">Waiting to be copied</div><div class="value">{{ pending.bytes|bytes }}</div><div class="muted">{{ "{:,}".format(pending.files) }} files</div></div>
+  <div class="card"><div class="label">Stays on old drives</div><div class="value">{{ "{:,}".format(discards) }}</div><div class="muted"><a href="/discards.csv">download the list</a></div></div>
+</div>
+
+<h2>Batches</h2>
+<p class="muted">Next batch: <code>attic sync next --max-gb 200</code>, then <code>attic sync copy</code>. Mark a batch uploaded only after the Sync app shows it finished.</p>
+{% for b in batches %}
+<div class="file">
+  <div class="path">#{{ b.id }} · <strong>{{ b.status }}</strong> · {{ "{:,}".format(b.files) }} files · {{ b.bytes|bytes }}
+    <div class="vol">{{ b.units|join(", ") }}{% if b.counts.failed %} · <span class="warn">{{ b.counts.failed }} failed{% for e in b.errors %}; {{ e.dest_rel_path }}: {{ e.error }}{% endfor %}</span>{% endif %}</div></div>
+  {% if b.status == "copied" %}
+  <form method="post" action="/sync/batches/{{ b.id }}"><button type="submit" name="action" value="uploaded">Sync finished uploading</button></form>
+  {% endif %}
+</div>
+{% else %}
+<p class="muted">No batches yet.</p>
+{% endfor %}
+
+<h2>Old drives</h2>
+<table>
+  <tr><th>Drive</th><th class="num">Planned</th><th class="num">Not confirmed</th><th class="num">Copied</th><th class="num">Uploaded</th><th>Can retire?</th></tr>
+  {% for d in drives %}
+  <tr><td>{{ d.name }}</td><td class="num">{{ "{:,}".format(d.planned) }}</td><td class="num">{{ "{:,}".format(d.unconfirmed) }}</td>
+    <td class="num">{{ "{:,}".format(d.copied) }}</td><td class="num">{{ "{:,}".format(d.uploaded) }}</td>
+    <td>{% if d.can_retire %}<span class="pill on">yes</span>{% else %}not yet{% endif %}{% if d.read_errors %} <span class="warn">· {{ d.read_errors }} unreadable files</span>{% endif %}</td></tr>
+  {% endfor %}
+</table>
+<p class="muted">A drive can be retired when everything planned from it was uploaded. Keep at least one other copy of the final structure (3-2-1 rule).</p>
+{% endblock %}

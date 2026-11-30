@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS schema_info (
@@ -245,6 +245,89 @@ CREATE TABLE IF NOT EXISTS proposals (
     decided_at   TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_proposals_area ON proposals(area, status);
+""",
+    4: """
+-- Phase 4 and 5: video details, settings, compression marks, encode queue, copies.
+ALTER TABLE files ADD COLUMN probe_status TEXT NOT NULL DEFAULT 'skipped'; -- pending | done | error | skipped
+ALTER TABLE files ADD COLUMN video_codec TEXT;
+ALTER TABLE files ADD COLUMN video_bitrate INTEGER;  -- bits per second (whole file)
+ALTER TABLE files ADD COLUMN frame_rate REAL;
+ALTER TABLE files ADD COLUMN bit_depth INTEGER;
+ALTER TABLE files ADD COLUMN hdr TEXT;               -- pq | hlg | NULL
+ALTER TABLE files ADD COLUMN probe_json TEXT;
+UPDATE files SET probe_status = 'pending' WHERE media_kind = 'video';
+
+CREATE TABLE IF NOT EXISTS settings (
+    key    TEXT PRIMARY KEY,
+    value  TEXT NOT NULL
+);
+
+-- Keep original / compress / decide later, set on folders (or single files) of the
+-- planned structure. A file takes the mark of its nearest marked folder.
+CREATE TABLE IF NOT EXISTS compression_marks (
+    path        TEXT PRIMARY KEY,              -- planned folder ('' = everything) or folder/file name
+    mark        TEXT NOT NULL CHECK (mark IN ('keep', 'compress', 'later')),
+    created_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS encode_jobs (
+    id                 INTEGER PRIMARY KEY,
+    file_id            INTEGER NOT NULL REFERENCES files(id),
+    preset             TEXT NOT NULL,
+    is_test            INTEGER NOT NULL DEFAULT 0,
+    status             TEXT NOT NULL,          -- queued | running | done | failed | approved | rejected
+    output_path        TEXT,                   -- absolute path in the work folder
+    output_size        INTEGER,
+    source_duration    REAL,
+    output_duration    REAL,
+    metadata_restored  INTEGER NOT NULL DEFAULT 0,
+    error              TEXT,
+    created_at         TEXT NOT NULL,
+    started_at         TEXT,
+    finished_at        TEXT,
+    decided_at         TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ix_encode_jobs_real ON encode_jobs(file_id) WHERE is_test = 0;
+
+-- Phase 5: batches copied into the Sync folder and every file operation done there.
+CREATE TABLE IF NOT EXISTS sync_batches (
+    id           INTEGER PRIMARY KEY,
+    units        TEXT NOT NULL,                -- planned folders in this batch, one per line
+    files        INTEGER NOT NULL,
+    bytes        INTEGER NOT NULL,
+    status       TEXT NOT NULL,                -- planned | copying | copied | uploaded | undone
+    created_at   TEXT NOT NULL,
+    copied_at    TEXT,
+    uploaded_at  TEXT
+);
+
+CREATE TABLE IF NOT EXISTS sync_items (
+    id             INTEGER PRIMARY KEY,
+    batch_id       INTEGER NOT NULL REFERENCES sync_batches(id),
+    file_id        INTEGER NOT NULL REFERENCES files(id),
+    encode_job_id  INTEGER REFERENCES encode_jobs(id),  -- set when the AV1 version is copied
+    dest_rel_path  TEXT NOT NULL,              -- relative to the Sync folder
+    size           INTEGER NOT NULL,
+    status         TEXT NOT NULL,              -- pending | copied | failed | undone
+    sha256         TEXT,
+    error          TEXT,
+    copied_at      TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_sync_items_file ON sync_items(file_id, status);
+CREATE INDEX IF NOT EXISTS ix_sync_items_batch ON sync_items(batch_id);
+
+-- Append-only log of every file operation in the Sync and work folders.
+CREATE TABLE IF NOT EXISTS move_log (
+    id          INTEGER PRIMARY KEY,
+    at          TEXT NOT NULL,
+    action      TEXT NOT NULL,                 -- copy | move | undo
+    file_id     INTEGER REFERENCES files(id),
+    volume_id   INTEGER REFERENCES volumes(id),
+    source      TEXT NOT NULL,                 -- drive-relative path or absolute path
+    destination TEXT NOT NULL,
+    sha256      TEXT,
+    batch_id    INTEGER REFERENCES sync_batches(id)
+);
 """,
 }
 

@@ -57,6 +57,11 @@
     input[type=text] { font:inherit; font-size:14px; padding:4px 8px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
     .arrow { color:var(--muted); padding:0 6px; }
     .tag { font-size:12px; color:var(--muted); }
+    .pair { display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:10px 14px; }
+    .pair img { width:100%; border-radius:6px; background:var(--line); }
+    .pair .cap { font-size:12px; color:var(--muted); margin-top:2px; }
+    .marks form { display:inline; }
+    .warn { color:#b4541a; }
     .noimg { width:100%; height:200px; display:flex; align-items:center; justify-content:center; background:var(--bg); border-radius:6px; color:var(--muted); }
   </style>
 </head>
@@ -70,6 +75,8 @@
     <a href="/dates" class="{% block nav_dates %}{% endblock %}">Dates</a>
     <a href="/events" class="{% block nav_events %}{% endblock %}">Events</a>
     <a href="/plan" class="{% block nav_plan %}{% endblock %}">Plan</a>
+    <a href="/video" class="{% block nav_video %}{% endblock %}">Videos</a>
+    <a href="/sync" class="{% block nav_sync %}{% endblock %}">Sync</a>
   </header>
   <main>{% block content %}{% endblock %}</main>
 </body>

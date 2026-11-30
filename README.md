@@ -13,8 +13,8 @@ Full specification: `docs/SPEC.md` (Portuguese). Handoff notes: `docs/HANDOFF.md
 | 2 | Exact duplicates + keeper choice | done |
 | 2b | Duplicate folders, near-duplicate photos, RAW+JPEG pairs, thumbnails | done (not yet run on Windows) |
 | 3 | Organization plan: gallery, events, inferred dates, rules, folder keywords | done except the AI (needs the PC) |
-| 4 | Selective AV1 encoding (NVENC) | planned |
-| 5 | Consolidation and Sync upload | planned |
+| 4 | Selective AV1 encoding (NVENC) | done; preset to be chosen on the PC |
+| 5 | Consolidation and Sync upload | done (not yet run on Windows) |
 
 ## Safety rules
 
@@ -52,6 +52,20 @@ attic similar                        # groups resized/recompressed versions of t
 attic pairs                          # RAW + JPEG of the same shot (after metadata)
 attic rule add "Clientes/ACME" "Trabalho/ACME"   # your own rules win over guesses
 attic plan                           # where every kept file goes (nothing is copied)
+
+attic video probe                    # phase 4: codec, bitrate, HDR of every video
+attic video mark "Galeria Pessoal/2019" compress   # or keep / later, on planned folders
+attic encode test 123 456            # same videos with 3 NVENC presets, to choose one
+attic config encode_preset nvenc-cq32
+attic encode queue                   # queue videos marked "compress"
+attic encode run                     # encode (Ctrl+C is safe); approve in the dashboard
+
+attic config sync_dir "C:\Users\you\Sync"         # phase 5
+attic sync next --max-gb 200         # plan the next batch (whole folders, e.g. Galeria Pessoal/2019)
+attic sync copy                      # copy + SHA-256 check into the Sync folder
+attic sync uploaded 1                # after the Sync app finished uploading batch 1
+attic sync drives                    # which old drives can be retired
+attic discards                       # CSV of everything that stays on the old drives
 attic report                         # totals
 attic serve                          # dashboard at http://localhost:8765
 ```
@@ -107,6 +121,27 @@ Review in the dashboard: **Dates** (photos without EXIF date, confirmed a folder
 (confirm batches; the gallery a month at a time). Phone videos store UTC: they are converted to
 the time zone of their GPS position (`timezonefinder`, offline) or to `America/Sao_Paulo`.
 
+## Phases 4 and 5
+
+**AV1 (phase 4).** Nothing is compressed without approval. Folders of the planned structure
+are marked compress / keep / later (a file follows its nearest marked folder). Encodes run
+from a persistent queue with ffmpeg (`av1_nvenc` on the RTX; `libsvtav1` as a software
+fallback), keep resolution, frame rate, every audio track (PCM becomes lossless ALAC),
+10-bit and HLG/PQ color tags, and are checked (same duration, decodes from start to end).
+ExifTool copies dates, GPS and camera tags back; the file date is kept. Each result is
+approved after a before/after frame comparison in **Videos**. Known limits: HDR10 mastering
+metadata and Dolby Vision layers are not carried over; GoPro telemetry tracks are dropped.
+
+**Sync (phase 5).** Sync has no API, so Attic copies into the Sync app's folder and the app
+uploads. Batches are whole planned folders up to a size limit; a new batch waits until the
+previous one is marked uploaded. Files go through a staging folder next to the Sync folder
+(same disk, so the Sync app never sees half-written files) and are checked with SHA-256
+(computed while reading the source and again from the copy). Copied: confirmed proposals,
+plus everything in `_Triagem`. Never copied: `_Para Apagar` (only a CSV list; those files
+stay on the old drives), redundant duplicates, and originals of approved AV1 videos.
+Every operation is in `move_log`; `attic sync undo` moves copies out of the Sync folder
+into the work folder, and `attic sync relocate` follows later plan changes. Nothing is deleted.
+
 ## Development
 
 ```powershell
@@ -134,6 +169,10 @@ attic/
   ai.py          contract for the local CLIP classifier (labels and routes)
   rules.py       user rule matching (applied before everything else)
   plan.py        destination proposals, batch confirmation
+  settings.py    sync_dir, work_dir, encode_preset (stored in the catalog)
+  video.py       ffprobe, savings estimate, compression marks
+  encode.py      AV1 queue, checks, metadata restore, approval
+  consolidate.py batches, verified copy into Sync, undo, relocate, drive report, discard list
   reports.py     aggregates for CLI and dashboard
   cli.py         command line
   web/           FastAPI dashboard

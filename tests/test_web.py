@@ -154,3 +154,64 @@ def test_plan_events_and_dates_screens(tmp_path):
     assert response.status_code == 303
     assert "2019-09-06 - Floripa" in client.get("/events?status=confirmed").text
     conn.close()
+
+
+def test_video_and_sync_screens(tmp_path):
+    from attic import consolidate, db, encode, plan, settings, video, volumes
+
+    from .conftest import write
+    from .videos import make_video, needs_ffmpeg  # noqa: F401
+
+    root = tmp_path / "drive"
+    write(root / "DCIM/MVI_0001.MP4", b"v" * 5000)
+    write(root / "Faculdade/lista.pdf", b"l" * 100)
+    write(root / "Downloads/setup.exe", b"e" * 10)
+    db_path = tmp_path / "catalog.db"
+    conn = db.connect(db_path)
+    volume = volumes.register(conn, "Drive", root)
+    scanner.scan_volume(conn, volume, root)
+    conn.execute("UPDATE files SET camera_model = 'X', capture_date = '2019-03-12T10:00:00', probe_status = 'done',"
+                 " video_codec = 'h264', width = 1920, height = 1080, duration_seconds = 60, frame_rate = 30,"
+                 " bit_depth = 8 WHERE name = 'MVI_0001.MP4'")
+    conn.commit()
+    plan.build(conn)
+    client = TestClient(create_app(db_path))
+
+    page = client.get("/video")
+    assert page.status_code == 200 and "Galeria Pessoal/2019/03 - Março/2019-03-12" in page.text
+    folder = video.candidates(conn)[0]["target_dir"]
+    assert client.post("/video/mark", data={"path": folder, "mark": "compress"}, follow_redirects=False).status_code == 303
+    assert video.candidates(conn)[0]["mark"] == "compress"
+    assert client.post("/video/mark", data={"path": folder, "mark": "maybe"}).status_code == 400
+
+    # A finished encode shows up for review with its before/after frames.
+    work = settings.work_dir(conn, db_path)
+    output = write(work / "encoded" / "1.mp4", b"av1")
+    job_id = conn.execute(
+        "INSERT INTO encode_jobs(file_id, preset, status, output_path, output_size, metadata_restored, created_at)"
+        " VALUES (1, 'svt-crf35', 'done', ?, 3, 1, 'now')", (str(output),)).lastrowid
+    conn.commit()
+    original, av1 = encode.compare_frames(work, job_id)
+    write(original, b"jpg")
+    write(av1, b"jpg")
+    assert "Approve (use AV1)" in client.get("/video").text
+    assert client.get(f"/compare/{job_id}/av1").status_code == 200
+    assert client.get(f"/compare/{job_id}/other").status_code == 404
+    client.post(f"/video/jobs/{job_id}", data={"action": "approve"})
+    assert encode.summary(conn)["approved"] == 1
+
+    page = client.get("/sync")
+    assert page.status_code == 200 and "not set" in page.text
+    response = client.get("/discards.csv")
+    assert response.status_code == 200 and "setup.exe" in response.text and "av1_original" in response.text
+
+    sync = tmp_path / "Sync"
+    sync.mkdir()
+    plan.confirm_area(conn, "Galeria Pessoal")
+    batch = consolidate.plan_batch(conn, 10**9)
+    consolidate.copy_batch(conn, batch, sync)
+    assert "Sync finished uploading" in client.get("/sync").text
+    client.post(f"/sync/batches/{batch}", data={"action": "uploaded"})
+    assert consolidate.list_batches(conn)[0]["status"] == "uploaded"
+    assert client.post(f"/sync/batches/{batch}", data={"action": "undo"}).status_code == 400
+    conn.close()
