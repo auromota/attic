@@ -10,6 +10,7 @@ Typical session with a drive plugged in as E:
     attic visual     # thumbnails + perceptual hashes
     attic similar    # near-duplicate photos
     attic pairs      # RAW + JPEG of the same shot
+    attic plan       # where every kept file goes (nothing is copied)
     attic serve
 """
 
@@ -168,6 +169,42 @@ def cmd_pairs(conn, args) -> int:
     return 0
 
 
+def cmd_plan(conn, args) -> int:
+    from . import dates, events, plan
+
+    result = plan.build(conn)
+    print(f"Plan for {result['files']:,} files.\n")
+    print(f"  {'area':<22} {'files':>9} {'size':>10}  {'confirmed':>9} {'to review':>9} {'waiting':>8}")
+    for row in plan.area_summary(conn):
+        print(f"  {row['area']:<22} {row['files']:>9,} {human_bytes(row['bytes']):>10}  "
+              f"{row['confirmed']:>9,} {row['proposed']:>9,} {row['waiting']:>8,}")
+    pending_dates = dates.summary(conn)["suggested"]
+    pending_events = events.summary(conn)["suggested"]
+    print(f"\n{pending_events:,} events to name or reject, {pending_dates:,} inferred dates to confirm. "
+          "Review everything in the web dashboard: attic serve")
+    return 0
+
+
+def cmd_rule(conn, args) -> int:
+    from . import plan
+
+    if args.action == "add":
+        volume_id = volumes.get_by_name(conn, args.drive)["id"] if args.drive else None
+        rule_id = plan.add_rule(conn, args.source, args.target, volume_id, keep_subfolders=not args.flat)
+        print(f"Rule #{rule_id} added. Run 'attic plan' to apply it.")
+    elif args.action == "remove":
+        plan.remove_rule(conn, args.id)
+        print(f"Rule #{args.id} removed. Run 'attic plan' to apply.")
+    rules = plan.list_rules(conn)
+    if not rules:
+        print("No rules yet. Example: attic rule add \"Clientes/ACME\" \"Trabalho/ACME\"")
+    for rule in rules:
+        scope = rule["volume_name"] or "any drive"
+        flat = "" if rule["keep_subfolders"] else "  (flat)"
+        print(f"  #{rule['id']:<4} [{scope}] {rule['source_prefix']}  ->  {rule['target']}{flat}")
+    return 0
+
+
 def cmd_report(conn, args) -> int:
     data = reports.overview(conn)
     print(f"Catalog: {data['files']:,} files, {human_bytes(data['bytes'])}")
@@ -231,6 +268,21 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("pairs", help="pair RAW and JPEG files of the same shot (run after metadata)")
     p.set_defaults(func=cmd_pairs)
+
+    p = sub.add_parser("plan", help="propose a destination for every kept file (nothing is copied)")
+    p.set_defaults(func=cmd_plan)
+
+    p = sub.add_parser("rule", help="rules of your own: everything under a folder goes to a target")
+    rule_sub = p.add_subparsers(dest="action", required=True)
+    r = rule_sub.add_parser("add", help="add a rule")
+    r.add_argument("source", help="folder relative to the drive root, e.g. Clientes/ACME")
+    r.add_argument("target", help="destination, e.g. Trabalho/ACME")
+    r.add_argument("--drive", help="only for this registered drive (default: any drive)")
+    r.add_argument("--flat", action="store_true", help="do not keep the subfolders below the source")
+    rule_sub.add_parser("list", help="list rules")
+    r = rule_sub.add_parser("remove", help="remove a rule")
+    r.add_argument("id", type=int)
+    p.set_defaults(func=cmd_rule)
 
     p = sub.add_parser("report", help="catalog summary")
     p.set_defaults(func=cmd_report)

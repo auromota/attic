@@ -52,6 +52,11 @@
     .version .path { word-break:break-all; margin-top:6px; }
     .version label { display:flex; gap:6px; align-items:center; margin-top:6px; font-weight:600; }
     .actions { display:flex; gap:8px; padding:0 14px 12px; flex-wrap:wrap; }
+    .strip { display:flex; gap:6px; padding:10px 14px; overflow-x:auto; }
+    .strip img { width:110px; height:82px; object-fit:cover; border-radius:6px; background:var(--line); flex:none; }
+    input[type=text] { font:inherit; font-size:14px; padding:4px 8px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
+    .arrow { color:var(--muted); padding:0 6px; }
+    .tag { font-size:12px; color:var(--muted); }
     .noimg { width:100%; height:200px; display:flex; align-items:center; justify-content:center; background:var(--bg); border-radius:6px; color:var(--muted); }
   </style>
 </head>
@@ -62,6 +67,9 @@
     <a href="/duplicates" class="{% block nav_duplicates %}{% endblock %}">Duplicates</a>
     <a href="/folders" class="{% block nav_folders %}{% endblock %}">Folders</a>
     <a href="/similar" class="{% block nav_similar %}{% endblock %}">Similar photos</a>
+    <a href="/dates" class="{% block nav_dates %}{% endblock %}">Dates</a>
+    <a href="/events" class="{% block nav_events %}{% endblock %}">Events</a>
+    <a href="/plan" class="{% block nav_plan %}{% endblock %}">Plan</a>
   </header>
   <main>{% block content %}{% endblock %}</main>
 </body>

@@ -11,6 +11,8 @@ dependencies = [
     "python-multipart>=0.0.9",
     "numpy>=2.0",
     "Pillow>=10.1",
+    "timezonefinder>=6.5",            # offline GPS -> time zone, for phone video times
+    "tzdata; sys_platform == 'win32'",  # Windows has no system time zone database
 ]
 
 [project.optional-dependencies]

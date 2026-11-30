@@ -63,13 +63,18 @@ O usuário também tem um Mac. Ele pode revisar pelo navegador, mas não renderi
 - **Áreas da vida (nível de cima):** `Trabalho/`, `Documentos Pessoais/`, `Estudos/`, `Projetos e Hobbies/`, além de `_Triagem/` e `_Para Apagar/`.
   A subdivisão interna de cada área será proposta **depois** de ver o inventário real.
 - **IA local (CLIP na GPU):** só sugere; o usuário confirma em lote.
-- **Regras do usuário** (ex.: `D:\Clientes\X` → `Trabalho/X`) têm prioridade sobre a IA.
+- **Regras do usuário** (ex.: `D:\Clientes\X` → `Trabalho/X`) têm prioridade sobre tudo: IA, palavras-chave e até o EXIF de câmera.
+- **Decidido em 30/11/2026:**
+  - **Eventos:** são sugeridos para viagens (dias seguidos longe de casa, pelo GPS; "casa" é o lugar com mais fotos em cada ano) e para dias cheios (sessão com 40 ou mais fotos).
+  - **Pausa:** 6 horas sem fotos separam uma sessão da outra.
+  - **Recebidas:** uma foto pessoal recebida vai para a subpasta `Recebidas` dentro do dia (ou do evento).
+  - **Fuso dos vídeos:** a data UTC dos vídeos de celular é convertida pelo fuso do GPS; sem GPS, usa `America/Sao_Paulo`.
 
 ---
 
-## 4. O que já está implementado (Fases 1, 2 e 2b)
+## 4. O que já está implementado (Fases 1, 2, 2b e 3 sem a IA)
 
-Código em `attic/` (o pacote e o comando se chamavam `organizer` até 30/11/2026), com 42 testes em `tests/`. Rodou de ponta a ponta no Linux com discos simulados; os 3 testes da interface web só rodam onde o FastAPI estiver instalado.
+Código em `attic/` (o pacote e o comando se chamavam `organizer` até 30/11/2026), com 89 testes em `tests/`. Rodou de ponta a ponta no Linux com discos simulados; os 4 testes da interface web só rodam onde o FastAPI estiver instalado.
 
 | Módulo | Faz |
 | --- | --- |
@@ -86,8 +91,13 @@ Código em `attic/` (o pacote e o comando se chamavam `organizer` até 30/11/202
 | `visual.py` | Uma leitura por foto gera miniatura (cache ao lado do catálogo) e pHash de 64 bits; vídeo: um frame via ffmpeg; HEIC com `pillow-heif` opcional |
 | `similar.py` | Quase-duplicatas: busca por distância de Hamming (índice por blocos, sem comparar todos com todos), grupos por união; sugere a maior resolução; decisão por arquivo |
 | `pairs.py` | Pares RAW + JPEG (mesmo nome-base + mesma data, ou mesma pasta quando falta data) |
-| `db.py` | Migrações de schema (`MIGRATIONS`); o catálogo está na v2 |
-| `web/` | Dashboard (`/`), duplicatas com miniaturas (`/duplicates`), pastas duplicadas (`/folders`), fotos parecidas (`/similar`) e `/thumbs/{id}` |
+| `db.py` | Migrações de schema (`MIGRATIONS`); o catálogo está na v3 |
+| `timezones.py` + `metadata.py` | Data de vídeo de celular: UTC → fuso do GPS (`timezonefinder`, offline) ou Brasília; `CreationDate` com fuso (iPhone) tem prioridade; câmeras dedicadas gravam hora local |
+| `dates.py` | Inferência de data: nome do arquivo, numeração vizinha, vizinhos na pasta, nome da pasta, mtime; confirmação por lote (pasta + data) |
+| `events.py` | Sugestão de viagens e dias cheios; nomes de pasta de evento; decisões preservadas entre execuções |
+| `plan.py` | Destino proposto por arquivo (fluxo da SPEC), regras do usuário, palavras-chave de pasta, triagem, `_Para Apagar`; confirmação em lote (galeria por mês) |
+| `ai.py` | Contrato do CLIP: rótulos, rotas por rótulo, `store_labels()`; o modelo ainda não roda (precisa do PC) |
+| `web/` | Dashboard (`/`), duplicatas com miniaturas (`/duplicates`), pastas duplicadas (`/folders`), fotos parecidas (`/similar`), datas (`/dates`), eventos (`/events`), plano (`/plan`) e `/thumbs/{id}` |
 
 **Fluxo de uso:** veja `README.md`.
 
@@ -114,7 +124,10 @@ Código em `attic/` (o pacote e o comando se chamavam `organizer` até 30/11/202
 - Ainda não feito: quase-duplicatas de **vídeo** (mesma duração e data com resolução diferente) e miniatura de **RAW** (prévia embutida via ExifTool `-PreviewImage`).
 - A distância padrão do pHash (6 bits de 64) precisa ser calibrada com fotos reais.
 
-### Etapa 2 — Fase 3 (organização)
+### Etapa 2 — Fase 3 (organização) — feita em 30/11/2026, exceto o CLIP
+Falta: o comando `attic classify` com `open_clip` + PyTorch CUDA (preenche `ai_labels`; o planejador já usa), a grade de descarte de recebidas (depende dos rótulos) e a proposta de subdivisão das áreas depois do inventário real. Decidido: regras explícitas do usuário vêm antes de tudo, inclusive da galeria (fotos de trabalho em `Clientes/X` vão para a regra e não entram em eventos).
+
+Plano original:
 - Tabela de **destinos propostos** (`file_id → target_path, reason, confidence, status`) e tabela de **regras do usuário**.
 - Classificador por sinais: EXIF de câmera → galeria; padrões de nome (`WhatsApp Image`, `Screenshot`, `IMG-AAAAMMDD-WA`); pasta de origem; tipo.
 - **Agrupamento de eventos:** fotos ordenadas por data, quebradas quando o intervalo passar de um limiar (ex.: algumas horas) e/ou o GPS saltar; viagens de vários dias = dias seguidos longe do local habitual.

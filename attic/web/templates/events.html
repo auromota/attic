@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Events · Attic{% endblock %}
+{% block nav_events %}active{% endblock %}
+{% block content %}
+<h1>Events</h1>
+<p class="muted">Trips (days away from home) and busy days found in your camera photos. Give a name to keep one
+  (its photos go into one folder instead of day folders) or reject it.</p>
+<div class="filters">
+  <a href="/events" class="{% if status == 'suggested' %}active{% endif %}">to review ({{ summary.suggested }})</a>
+  <a href="/events?status=confirmed" class="{% if status == 'confirmed' %}active{% endif %}">named ({{ summary.confirmed }})</a>
+  <a href="/events?status=rejected" class="{% if status == 'rejected' %}active{% endif %}">rejected ({{ summary.rejected }})</a>
+</div>
+
+{% for e in events %}
+<div class="group" id="e-{{ e.id }}">
+  <div class="group-head">
+    <span><strong>{{ "Trip" if e.kind == "trip" else "Busy day" }}</strong> · {{ e.start_day }}{% if e.end_day != e.start_day %} to {{ e.end_day }} ({{ e.days }} days){% endif %} · {{ e.item_count }} photos/videos</span>
+    <span class="muted">{% if e.lat is not none %}<a href="https://www.openstreetmap.org/?mlat={{ '%.4f'|format(e.lat) }}&mlon={{ '%.4f'|format(e.lon) }}#map=11/{{ '%.4f'|format(e.lat) }}/{{ '%.4f'|format(e.lon) }}" target="_blank" rel="noopener">where</a>{% endif %}</span>
+  </div>
+  <div class="strip">
+    {% for s in e.samples %}{% if s.has_thumb %}<img src="/thumbs/{{ s.id }}" loading="lazy" alt="" title="{{ s.name }}">{% endif %}{% endfor %}
+  </div>
+  <form class="actions" method="post" action="/events/{{ e.id }}">
+    <input type="hidden" name="back" value="/events?status={{ status }}&page={{ page }}">
+    {% if status == "suggested" %}
+      <input type="text" name="name" placeholder="Name, e.g. Viagem Floripa" size="30">
+      <button type="submit" name="action" value="confirm">Keep as event</button>
+      <button type="submit" name="action" value="reject">Not an event</button>
+    {% else %}
+      {% if status == "confirmed" %}<span class="muted">Folder: {{ e.folder_preview }}</span>{% endif %}
+      <button type="submit" name="action" value="reopen">Undo</button>
+    {% endif %}
+  </form>
+</div>
+{% else %}
+<p class="muted">{% if status == "suggested" %}No events to review. They are suggested by <code>attic plan</code>.{% else %}Nothing here.{% endif %}</p>
+{% endfor %}
+
+<div class="pager">
+  {% if page > 1 %}<a href="/events?status={{ status }}&page={{ page - 1 }}">← Previous</a>{% endif %}
+  {% if has_next %}<a href="/events?status={{ status }}&page={{ page + 1 }}">Next →</a>{% endif %}
+</div>
+{% endblock %}

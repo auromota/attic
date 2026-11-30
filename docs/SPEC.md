@@ -74,11 +74,11 @@ Duplicatas exatas são resolvidas quase sem input; quase-duplicatas sempre passa
 
 Cada arquivo recebe um destino sugerido a partir de sinais combinados. O usuário confirma em lote e só decide individualmente o que ficou ambíguo.
 
-**Fluxo de decisão por arquivo** (a primeira resposta "sim" define o destino):
+**Fluxo de decisão por arquivo** (a primeira resposta "sim" define o destino). Regras explícitas vêm antes das implícitas (decidido em 30/11/2026):
 
-1. **Tem EXIF de câmera/celular?** Sim → Galeria Pessoal (ano/mês/dia). Sem data confiável: data inferida, usuário confirma.
-2. **É foto recebida (WhatsApp etc.) ou print?** Sim → Triagem por IA: descarte → `_Para Apagar`; tem valor → área da vida.
-3. **Alguma regra do usuário se aplica?** Sim → destino definido pela regra (ex.: `D:\Clientes\X` → `Trabalho/X`).
+1. **Alguma regra do usuário se aplica?** Sim → destino definido pela regra (ex.: `D:\Clientes\X` → `Trabalho/X`), mesmo para fotos com EXIF de câmera (ex.: fotos de trabalho).
+2. **Tem EXIF de câmera/celular?** Sim → Galeria Pessoal (ano/mês/dia). Sem data confiável: data inferida, usuário confirma.
+3. **É foto recebida (WhatsApp etc.) ou print?** Sim → Triagem por IA: descarte → `_Para Apagar`; tem valor → área da vida.
 4. **Senão:** IA + pasta de origem sugerem a área; com pouca confiança → `_Triagem`.
 
 **Estrutura de destino**
@@ -103,13 +103,15 @@ _Para Apagar/                    ← só o usuário esvazia
 - **Hierarquia:** Ano / Mês / Dia. Um evento confirmado substitui as pastas dos dias que cobre e fica no mês em que começou.
 - **Nomes de pasta com data ISO** (`AAAA-MM-DD`), para ordenar certo em qualquer sistema.
 - **Eventos sugeridos** por agrupamento: sequência de fotos com intervalo curto entre si, ou em local (GPS) diferente do habitual. O usuário só nomeia ou recusa.
+- **Quando sugerir evento** (decidido em 30/11/2026): viagens (dias seguidos longe de casa, pelo GPS) e dias cheios (sessão com 40+ fotos); uma pausa de 6 horas separa as sessões.
+- **Vídeos de celular** gravam a hora em UTC: ela é convertida pelo fuso do GPS, ou pelo de Brasília sem GPS.
 - **Sem data confiável no EXIF** (escaneadas, editadas, exportadas): o programa infere a data pelo nome do arquivo, pela pasta de origem e pelos arquivos vizinhos, e o usuário confirma.
 
 **Fotos recebidas e prints de tela** (WhatsApp, Telegram, screenshots)
 
 - A IA separa em **provável descarte** (memes, figurinhas, correntes) e **tem valor**.
 - **Provável descarte:** grade de miniaturas; o usuário desmarca o que quer salvar e o resto vai para `_Para Apagar`.
-- **Tem valor:** recebe uma área da vida sugerida (comprovante → Documentos Pessoais, slide de aula → Estudos). Uma foto pessoal recebida pode ir para a galeria, no dia correspondente, marcada como recebida.
+- **Tem valor:** recebe uma área da vida sugerida (comprovante → Documentos Pessoais, slide de aula → Estudos). Uma foto pessoal recebida pode ir para a galeria, no dia correspondente, na subpasta `Recebidas`.
 
 **Demais arquivos**
 
@@ -117,7 +119,7 @@ _Para Apagar/                    ← só o usuário esvazia
 - A subdivisão interna de cada área (por empresa, curso, ano…) será proposta depois do inventário.
 - Instaladores, caches e arquivos de sistema são sugeridos para `_Para Apagar`.
 
-**Regras editáveis:** além das heurísticas, o usuário cria regras próprias do tipo "tudo que veio de `D:\Clientes\X` vai para `Trabalho/X`", aplicadas antes da IA.
+**Regras editáveis:** além das heurísticas, o usuário cria regras próprias do tipo "tudo que veio de `D:\Clientes\X` vai para `Trabalho/X`", aplicadas antes de qualquer heurística, da galeria e da IA.
 
 ## Fase 4 — Renderização seletiva (AV1)
 

@@ -1,4 +1,4 @@
-# Roteiro de validação no Windows (Fases 1, 2 e 2b)
+# Roteiro de validação no Windows (Fases 1, 2, 2b e 3)
 
 Objetivo: confirmar no PC real tudo o que só foi testado no Linux ou com mock.
 Comece por um cartão de memória pequeno e só depois passe para um HD grande.
@@ -14,7 +14,7 @@ cd caminho\do\attic
 python -m venv .venv
 .venv\Scripts\activate
 pip install -e ".[dev,heic]"
-pytest                           # esperado: 42 passed
+pytest                           # esperado: 89 passed
 ```
 
 ExifTool: as versões recentes para Windows vêm num zip com `exiftool(-k).exe` **e** a pasta
@@ -100,7 +100,22 @@ attic serve
       Anote quantos. Se houver muitos, teste `attic similar --distance 4`; se faltar foto recomprimida, `--distance 8`.
 - [ ] `pairs` encontra os pares RAW + JPEG.
 
-## 6. HD grande (depois que o cartão passar)
+## 6. Plano de organização
+
+```powershell
+attic metadata
+attic plan
+attic serve                      # abas Dates, Events e Plan
+```
+
+- [ ] **Vídeos de celular:** o horário em `/plan` (pasta do dia) bate com o dia real da gravação, inclusive vídeos gravados depois das 21h.
+- [ ] **Dates:** fotos do WhatsApp aparecem agrupadas por pasta e data, e "Confirm" funciona.
+- [ ] **Events:** uma viagem real aparece como sugestão, e um dia comum não aparece. Dê um nome e confira a pasta em `/plan`.
+- [ ] **Plan:** as pastas de origem com nomes de faculdade, trabalho ou documentos caem na área certa.
+      Anote os casos errados: eles vão virar palavras-chave ou regras.
+- [ ] Crie uma regra (`attic rule add "PastaX" "Trabalho/X"`), rode `attic plan` de novo e confira.
+
+## 7. HD grande (depois que o cartão passar)
 
 - [ ] Anote o tempo de `scan`, `metadata`, `hash`, `visual` e `similar`, a quantidade de arquivos, o tamanho do `catalog-teste.db` e da pasta `thumbs`.
 - [ ] Interrompa o `scan` com Ctrl+C no meio e rode de novo: ele tem que terminar normalmente.
@@ -110,4 +125,4 @@ attic serve
 
 ## O que mandar de volta para o agente
 
-A lista acima com ok/falhou, a saída completa de qualquer comando que falhou e os tempos do item 6.
+A lista acima com ok/falhou, a saída completa de qualquer comando que falhou e os tempos do item 7.

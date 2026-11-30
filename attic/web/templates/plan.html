@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Plan · Attic{% endblock %}
+{% block nav_plan %}active{% endblock %}
+{% block content %}
+<h1>Plan</h1>
+<p class="muted">Where every kept file will go. Nothing is copied yet: confirmed batches are what Phase 5 copies.
+  Run <code>attic plan</code> again after cataloging a drive, confirming dates or naming events.</p>
+
+<table>
+  <tr><th>Area</th><th class="num">Files</th><th class="num">Size</th><th class="num">Confirmed</th><th class="num">To review</th><th class="num">Waiting</th><th></th></tr>
+  {% for a in areas %}
+  <tr>
+    <td><a href="/plan?area={{ a.area|urlencode }}">{{ a.area }}</a></td>
+    <td class="num">{{ "{:,}".format(a.files) }}</td>
+    <td class="num">{{ a.bytes|bytes }}</td>
+    <td class="num">{{ "{:,}".format(a.confirmed) }}</td>
+    <td class="num">{{ "{:,}".format(a.proposed) }}</td>
+    <td class="num">{{ "{:,}".format(a.waiting) }}</td>
+    <td>{% if a.sure %}
+      <form method="post" action="/plan/area">
+        <input type="hidden" name="area" value="{{ a.area }}"><input type="hidden" name="confidence" value="high">
+        <input type="hidden" name="back" value="/plan{% if area %}?area={{ area|urlencode }}{% endif %}">
+        <button type="submit" title="Confirm every high-confidence proposal of this area">Confirm {{ "{:,}".format(a.sure) }} sure ones</button>
+      </form>{% endif %}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="7" class="muted">No plan yet. Run <code>attic plan</code>.</td></tr>
+  {% endfor %}
+</table>
+
+<h2>{{ area or "All areas" }}</h2>
+<div class="filters">
+  {% for s, label in [("proposed", "to review"), ("waiting", "waiting"), ("confirmed", "confirmed")] %}
+  <a href="/plan?status={{ s }}{% if area %}&area={{ area|urlencode }}{% endif %}" class="{% if status == s %}active{% endif %}">{{ label }}</a>
+  {% endfor %}
+  {% if area %}<a href="/plan?status={{ status }}">all areas</a>{% endif %}
+</div>
+{% if status == "waiting" %}<p class="muted">Waiting means a date to confirm (see Dates) or a file the AI still has to look at.</p>{% endif %}
+
+{% for b in batches %}
+<div class="file">
+  <div class="path">
+    <span class="muted">{{ b.volume_name }}:</span> {{ b.source_dir or "(drive root)" }}<span class="arrow">→</span><strong>{{ b.target_dir }}</strong>{% if b.folders > 1 %} <span class="tag">({{ b.folders }} folders)</span>{% endif %}
+    <div class="vol">{{ b.files }} files · {{ b.bytes|bytes }} · {{ b.reason|replace("_", " ")|replace(",", ", ") }} · {{ b.confidence }} confidence{% if b.detail %} · {{ b.detail }}{% endif %}</div>
+  </div>
+  {% if status != "waiting" %}
+  <form method="post" action="/plan/batch">
+    <input type="hidden" name="volume_id" value="{{ b.volume_id }}"><input type="hidden" name="source_dir" value="{{ b.source_dir }}">
+    <input type="hidden" name="target_dir" value="{{ b.target_dir }}">
+    <input type="hidden" name="back" value="/plan?status={{ status }}&page={{ page }}{% if area %}&area={{ area|urlencode }}{% endif %}">
+    {% if status == "proposed" %}<button type="submit" name="action" value="confirm">Confirm</button>
+    {% else %}<button type="submit" name="action" value="unconfirm">Undo</button>{% endif %}
+  </form>
+  {% endif %}
+</div>
+{% else %}
+<p class="muted">Nothing here.</p>
+{% endfor %}
+
+<div class="pager">
+  {% if page > 1 %}<a href="/plan?status={{ status }}&page={{ page - 1 }}{% if area %}&area={{ area|urlencode }}{% endif %}">← Previous</a>{% endif %}
+  {% if has_next %}<a href="/plan?status={{ status }}&page={{ page + 1 }}{% if area %}&area={{ area|urlencode }}{% endif %}">Next →</a>{% endif %}
+</div>
+
+<h2>Your rules</h2>
+{% for r in rules %}
+<div class="file"><div class="path">[{{ r.volume_name or "any drive" }}] {{ r.source_prefix }}<span class="arrow">→</span>{{ r.target }}{% if not r.keep_subfolders %} <span class="tag">(flat)</span>{% endif %}</div><span class="tag">#{{ r.id }}</span></div>
+{% else %}
+<p class="muted">No rules yet. Add one with <code>attic rule add "Clientes/ACME" "Trabalho/ACME"</code>; rules win over folder-name guesses.</p>
+{% endfor %}
+{% endblock %}

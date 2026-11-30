@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS schema_info (
@@ -165,6 +165,86 @@ CREATE TABLE IF NOT EXISTS folder_decisions (
     files_changed     INTEGER NOT NULL,
     decided_at        TEXT NOT NULL
 );
+""",
+    3: """
+-- Phase 3: GPS position and where the capture time came from.
+ALTER TABLE files ADD COLUMN gps_lat REAL;
+ALTER TABLE files ADD COLUMN gps_lon REAL;
+ALTER TABLE files ADD COLUMN capture_source TEXT;    -- exif | quicktime_local | quicktime_utc | camera_local
+UPDATE files SET
+    gps_lat = json_extract(metadata_json, '$.GPSLatitude'),
+    gps_lon = json_extract(metadata_json, '$.GPSLongitude')
+WHERE metadata_json IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ix_files_capture ON files(capture_date);
+
+-- Dates guessed for photos/videos without one. The user confirms them.
+CREATE TABLE IF NOT EXISTS date_inferences (
+    file_id     INTEGER PRIMARY KEY REFERENCES files(id),
+    value       TEXT NOT NULL,                  -- YYYY-MM-DD[THH:MM:SS], YYYY-MM or YYYY
+    precision   TEXT NOT NULL,                  -- day | month | year
+    source      TEXT NOT NULL,                  -- filename | sequence | neighbors | folder | mtime
+    confidence  TEXT NOT NULL,                  -- high | medium | low
+    detail      TEXT,
+    status      TEXT NOT NULL DEFAULT 'suggested', -- suggested | confirmed | rejected
+    decided_at  TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_date_inferences_status ON date_inferences(status);
+
+-- Suggested and confirmed events of the Galeria Pessoal.
+CREATE TABLE IF NOT EXISTS events (
+    id          INTEGER PRIMARY KEY,
+    kind        TEXT NOT NULL,                  -- trip | busy
+    start_at    TEXT NOT NULL,                  -- first photo (ISO local time)
+    end_at      TEXT NOT NULL,                  -- last photo
+    start_day   TEXT NOT NULL,
+    end_day     TEXT NOT NULL,
+    item_count  INTEGER NOT NULL,
+    lat         REAL,                           -- where most photos were taken, when known
+    lon         REAL,
+    name        TEXT,
+    status      TEXT NOT NULL DEFAULT 'suggested', -- suggested | confirmed | rejected
+    created_at  TEXT NOT NULL,
+    decided_at  TEXT
+);
+CREATE TABLE IF NOT EXISTS event_files (
+    file_id   INTEGER PRIMARY KEY REFERENCES files(id),
+    event_id  INTEGER NOT NULL REFERENCES events(id)
+);
+CREATE INDEX IF NOT EXISTS ix_event_files_event ON event_files(event_id);
+
+-- Rules written by the user: everything under a source folder goes to a target.
+CREATE TABLE IF NOT EXISTS user_rules (
+    id               INTEGER PRIMARY KEY,
+    volume_id        INTEGER REFERENCES volumes(id),  -- NULL: any drive
+    source_prefix    TEXT NOT NULL,                   -- folder relative to the drive root, '/' separated
+    target           TEXT NOT NULL,                   -- e.g. 'Trabalho/Cliente X'
+    keep_subfolders  INTEGER NOT NULL DEFAULT 1,
+    created_at       TEXT NOT NULL
+);
+
+-- Content labels from the local AI (CLIP on the GPU). Filled by `attic classify`.
+CREATE TABLE IF NOT EXISTS ai_labels (
+    file_id  INTEGER PRIMARY KEY REFERENCES files(id),
+    label    TEXT NOT NULL,
+    score    REAL NOT NULL,
+    model    TEXT NOT NULL
+);
+
+-- Where each kept file will go. Recomputed by `attic plan`; confirmations are
+-- kept while the target stays the same.
+CREATE TABLE IF NOT EXISTS proposals (
+    file_id      INTEGER PRIMARY KEY REFERENCES files(id),
+    area         TEXT NOT NULL,                 -- top folder, e.g. 'Galeria Pessoal'
+    target_dir   TEXT NOT NULL,                 -- relative to the destination root, '/' separated
+    target_name  TEXT NOT NULL,
+    batch_dir    TEXT NOT NULL,                 -- review group: the month for the gallery, else target_dir
+    reason       TEXT NOT NULL,                 -- camera | event | received | user_rule | junk | folder_keyword | triage | similar_discard | ai
+    detail       TEXT,
+    confidence   TEXT NOT NULL,                 -- high | medium | low
+    status       TEXT NOT NULL,                 -- proposed | confirmed | waiting
+    decided_at   TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_proposals_area ON proposals(area, status);
 """,
 }
 

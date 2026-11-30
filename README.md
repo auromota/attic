@@ -12,7 +12,7 @@ Full specification: `docs/SPEC.md` (Portuguese). Handoff notes: `docs/HANDOFF.md
 | 1 | Inventory (catalog of every drive) | done |
 | 2 | Exact duplicates + keeper choice | done |
 | 2b | Duplicate folders, near-duplicate photos, RAW+JPEG pairs, thumbnails | done (not yet run on Windows) |
-| 3 | Organization rules, events, AI classification | planned |
+| 3 | Organization plan: gallery, events, inferred dates, rules, folder keywords | done except the AI (needs the PC) |
 | 4 | Selective AV1 encoding (NVENC) | planned |
 | 5 | Consolidation and Sync upload | planned |
 
@@ -50,6 +50,8 @@ attic dupes                          # auto-picks keepers, biggest groups and du
 attic visual                         # thumbnails + perceptual hashes (reads every photo once)
 attic similar                        # groups resized/recompressed versions of the same photo
 attic pairs                          # RAW + JPEG of the same shot (after metadata)
+attic rule add "Clientes/ACME" "Trabalho/ACME"   # your own rules win over guesses
+attic plan                           # where every kept file goes (nothing is copied)
 attic report                         # totals
 attic serve                          # dashboard at http://localhost:8765
 ```
@@ -86,6 +88,25 @@ They are a pair, not duplicates, and later phases move them together.
 Thumbnails are stored in a `thumbs` folder next to the catalog, so review works with the
 drives disconnected.
 
+## How the plan is built (phase 3)
+
+`attic plan` proposes a destination for every kept file; nothing is copied. First match wins:
+
+1. A user rule -> its target. Explicit rules win over every guess, camera photos included
+   (e.g. work photos under `Clientes/X`).
+2. Camera EXIF (make/model) -> `Galeria Pessoal/AAAA/MM - Mês/AAAA-MM-DD`, or the folder of a
+   named event (`AAAA-MM-DD a DD - Nome`, in the month it started).
+3. Received (WhatsApp, Telegram) or screenshot -> routed by the local AI label when there is one
+   (discard, document, gallery day `Recebidas`...), else `_Triagem/Recebidas` or `_Triagem/Prints`.
+4. Installers and temporary/cache folders -> `_Para Apagar` (suggested).
+5. A folder name that says the area (Faculdade -> Estudos, Clientes -> Trabalho...).
+6. Anything else -> `_Triagem/<drive>/<original folders>`.
+
+Review in the dashboard: **Dates** (photos without EXIF date, confirmed a folder at a time),
+**Events** (trips away from home and busy sessions of 40+ photos; name or reject) and **Plan**
+(confirm batches; the gallery a month at a time). Phone videos store UTC: they are converted to
+the time zone of their GPS position (`timezonefinder`, offline) or to `America/Sao_Paulo`.
+
 ## Development
 
 ```powershell
@@ -106,6 +127,13 @@ attic/
   visual.py      thumbnails and perceptual hashes
   similar.py     near-duplicate photo groups and decisions
   pairs.py       RAW + JPEG pairing
+  timezones.py   UTC -> local time for phone videos
+  dates.py       date inference for files without EXIF date
+  events.py      trip / busy-day suggestions and event folder names
+  selection.py   SQL for "kept" files and the gallery criterion
+  ai.py          contract for the local CLIP classifier (labels and routes)
+  rules.py       user rule matching (applied before everything else)
+  plan.py        destination proposals, batch confirmation
   reports.py     aggregates for CLI and dashboard
   cli.py         command line
   web/           FastAPI dashboard

@@ -93,3 +93,64 @@ def test_thumbnails_similar_and_folder_screens(tmp_path):
     assert response.status_code == 303
     assert folders.list_folder_duplicates(conn)[0]["kept"] == "other"
     conn.close()
+
+
+def test_plan_events_and_dates_screens(tmp_path):
+    from datetime import datetime, timedelta
+
+    from attic import dates, db, events, plan, volumes
+
+    from .conftest import write
+
+    root = tmp_path / "drive"
+    write(root / "Faculdade/Calculo/lista1.pdf", b"lista")
+    write(root / "WhatsApp Images/IMG-20190312-WA0001.jpg", b"wa")
+    for i in range(6):
+        write(root / f"DCIM/IMG_{i:04d}.JPG", bytes([i]) * (10 + i))
+    db_path = tmp_path / "catalog.db"
+    conn = db.connect(db_path)
+    volume = volumes.register(conn, "Drive", root)
+    scanner.scan_volume(conn, volume, root)
+    base = datetime(2019, 9, 1, 12)
+    for i in range(6):
+        conn.execute(
+            "UPDATE files SET camera_model = 'X', capture_date = ?, gps_lat = ?, gps_lon = ? WHERE name = ?",
+            ((base + timedelta(days=i)).isoformat(), -27.59 if i == 5 else -23.55, -48.55 if i == 5 else -46.63,
+             f"IMG_{i:04d}.JPG"),
+        )
+    conn.commit()
+    plan.build(conn)
+    client = TestClient(create_app(db_path))
+
+    page = client.get("/plan")
+    assert page.status_code == 200 and "Galeria Pessoal" in page.text
+    page = client.get("/plan?area=Estudos")
+    assert "Estudos/Faculdade/Calculo" in page.text
+    response = client.post("/plan/batch", data={"volume_id": volume["id"], "source_dir": "Faculdade/Calculo",
+                                                "target_dir": "Estudos/Faculdade/Calculo", "action": "confirm"},
+                           follow_redirects=False)
+    assert response.status_code == 303
+    assert {r["area"]: r for r in plan.area_summary(conn)}["Estudos"]["confirmed"] == 1
+    assert client.post("/plan/area", data={"area": "Galeria Pessoal"}, follow_redirects=False).status_code == 303
+    assert {r["area"]: r for r in plan.area_summary(conn)}["Galeria Pessoal"]["proposed"] == 0
+
+    page = client.get("/dates")
+    assert page.status_code == 200 and "2019-03-12" in page.text
+    batch = dates.list_batches(conn)[0]
+    response = client.post("/dates/batch", data={"volume_id": volume["id"], "folder": batch["folder"], "day": batch["day"],
+                                                 "source": batch["source"], "action": "confirm_as_is",
+                                                 "new_value": "ignored"}, follow_redirects=False)
+    assert response.status_code == 303 and dates.summary(conn)["confirmed"] == 1
+    assert client.post("/dates/batch", data={"volume_id": 1, "folder": "", "day": "x", "source": "filename",
+                                             "action": "confirm", "new_value": "2019-13"}).status_code == 400
+
+    page = client.get("/events")
+    assert page.status_code == 200
+    suggested = events.list_events(conn)
+    assert suggested, "the day in Floripa should be suggested as a trip"
+    event_id = suggested[0]["id"]
+    assert client.post(f"/events/{event_id}", data={"action": "confirm", "name": ""}).status_code == 400
+    response = client.post(f"/events/{event_id}", data={"action": "confirm", "name": "Floripa"}, follow_redirects=False)
+    assert response.status_code == 303
+    assert "2019-09-06 - Floripa" in client.get("/events?status=confirmed").text
+    conn.close()

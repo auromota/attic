@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Dates · Attic{% endblock %}
+{% block nav_dates %}active{% endblock %}
+{% block content %}
+<h1>Inferred dates</h1>
+<p class="muted">{{ "{:,}".format(summary.suggested) }} files to confirm · {{ "{:,}".format(summary.confirmed) }} confirmed.
+  Photos and videos without a date in their metadata, grouped by folder and guessed date.
+  Confirm, type the right date (YYYY-MM-DD, YYYY-MM or YYYY), or reject.</p>
+
+{% for b in batches %}
+<div class="group">
+  <div class="group-head">
+    <span><strong>{{ b.day }}</strong> · {{ b.files }} files · <span class="muted">{{ b.volume_name }}:</span> {{ b.folder or "(drive root)" }}</span>
+    <span class="muted">from {{ b.source }} · {{ b.confidence }} confidence</span>
+  </div>
+  <div class="strip">
+    {% for s in b.samples %}{% if s.has_thumb %}<img src="/thumbs/{{ s.id }}" loading="lazy" alt="" title="{{ s.name }}">{% else %}<span class="tag">{{ s.name }}</span>{% endif %}{% endfor %}
+  </div>
+  <form class="actions" method="post" action="/dates/batch">
+    <input type="hidden" name="volume_id" value="{{ b.volume_id }}"><input type="hidden" name="folder" value="{{ b.folder }}">
+    <input type="hidden" name="day" value="{{ b.day }}"><input type="hidden" name="source" value="{{ b.source }}">
+    <input type="hidden" name="back" value="/dates?page={{ page }}">
+    <button type="submit" name="action" value="confirm_as_is">Confirm {{ b.day }}</button>
+    <input type="text" name="new_value" placeholder="or another date" size="14">
+    <button type="submit" name="action" value="confirm">Use this date</button>
+    <button type="submit" name="action" value="reject">Reject</button>
+  </form>
+  {% if b.detail %}<div class="actions tag">e.g. {{ b.detail }}</div>{% endif %}
+</div>
+{% else %}
+<p class="muted">No dates to confirm.</p>
+{% endfor %}
+
+<div class="pager">
+  {% if page > 1 %}<a href="/dates?page={{ page - 1 }}">← Previous</a>{% endif %}
+  {% if has_next %}<a href="/dates?page={{ page + 1 }}">Next →</a>{% endif %}
+</div>
+{% endblock %}

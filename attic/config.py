@@ -73,8 +73,25 @@ VISUAL_KINDS = {"image", "video"}
 THUMB_SIZE = 320
 THUMB_QUALITY = 80
 
+# Time zone used for phone videos without GPS (their clocks are stored in UTC).
+HOME_TIMEZONE = os.environ.get("ATTIC_TIMEZONE", "America/Sao_Paulo")
+
 # Two photos are "similar" when their perceptual hashes differ in at most this many bits (of 64).
 SIMILAR_MAX_DISTANCE = 6
+
+# Events. A new session starts after this many hours without photos.
+EVENT_SESSION_GAP_HOURS = 6
+# A session with at least this many photos/videos is suggested as an event (party, wedding...).
+EVENT_BUSY_MIN_ITEMS = 40
+# Days whose photos are farther than this from home are "away"; runs of away days are trips.
+EVENT_AWAY_KM = 60
+# Grid used to find "home" each year (degrees; 0.25 is ~28 km).
+EVENT_HOME_CELL_DEGREES = 0.25
+# Days without photos (or without GPS) that may sit inside one trip.
+EVENT_TRIP_MAX_GAP_DAYS = 2
+
+# Subfolder of a gallery day (or event) for photos received from other people.
+RECEIVED_SUBFOLDER = "Recebidas"
 
 # A folder must hold at least this many files to be reported as a duplicate folder.
 FOLDER_MIN_FILES = 2

@@ -23,6 +23,7 @@ Full specification: `docs/SPEC.md` (Portuguese). Handoff notes: `docs/HANDOFF.md
 ## Next steps
 
 1. Validate phases 1–2b against real drives (`docs/WINDOWS-VALIDATION.md`).
-2. Phase 3: organization rules, event grouping, local CLIP classification on the GPU.
+2. Phase 3 remainder: `attic classify` with open_clip on the GPU (fills `ai_labels`, see `ai.py`);
+   propose the internal subdivision of each area after the real inventory.
 3. Phase 4: selective AV1 encoding with NVENC, metadata restored with ExifTool.
 4. Phase 5: staged copy into the Sync folder with hash verification.

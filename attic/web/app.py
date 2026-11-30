@@ -8,7 +8,7 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from .. import config, db, duplicates, folders, reports, similar, visual, volumes
+from .. import config, dates, db, duplicates, events, folders, plan, reports, similar, visual, volumes
 from ..config import MEDIA_KINDS
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
@@ -158,5 +158,120 @@ def create_app(db_path: Path | str) -> FastAPI:
             conn.close()
         target = back if back.startswith("/folders") else "/folders"
         return RedirectResponse(f"{target}#f-{row_id}", status_code=303)
+
+    def _back(back: str, prefix: str) -> str:
+        return back if back.startswith(prefix) else prefix
+
+    @app.get("/plan", response_class=HTMLResponse)
+    def plan_view(request: Request, area: str | None = None, status: str = "proposed", page: int = 1):
+        if status not in ("proposed", "confirmed", "waiting"):
+            raise HTTPException(400, "Unknown status")
+        page = max(page, 1)
+        conn = open_db()
+        try:
+            areas = plan.area_summary(conn)
+            batches = plan.list_batches(conn, area=area, status=status, limit=PAGE_SIZE + 1, offset=(page - 1) * PAGE_SIZE)
+            rules = plan.list_rules(conn)
+        finally:
+            conn.close()
+        context = {
+            "areas": areas, "area": area, "status": status, "page": page, "rules": rules,
+            "batches": batches[:PAGE_SIZE], "has_next": len(batches) > PAGE_SIZE,
+        }
+        return templates.TemplateResponse(request, "plan.html", context)
+
+    @app.post("/plan/batch")
+    def plan_batch(
+        volume_id: int = Form(...), source_dir: str = Form(""), target_dir: str = Form(...),
+        action: str = Form(...), back: str = Form("/plan"),
+    ):
+        conn = open_db()
+        try:
+            if action == "confirm":
+                plan.confirm_batch(conn, volume_id, source_dir, target_dir)
+            elif action == "unconfirm":
+                plan.unconfirm_batch(conn, volume_id, source_dir, target_dir)
+            else:
+                raise HTTPException(400, "Unknown action")
+        finally:
+            conn.close()
+        return RedirectResponse(_back(back, "/plan"), status_code=303)
+
+    @app.post("/plan/area")
+    def plan_area(area: str = Form(...), confidence: str = Form("high"), back: str = Form("/plan")):
+        if confidence not in ("high", "medium", "low"):
+            raise HTTPException(400, "Unknown confidence")
+        conn = open_db()
+        try:
+            plan.confirm_area(conn, area, confidence)
+        finally:
+            conn.close()
+        return RedirectResponse(_back(back, "/plan"), status_code=303)
+
+    @app.get("/events", response_class=HTMLResponse)
+    def event_list(request: Request, status: str = "suggested", page: int = 1):
+        if status not in ("suggested", "confirmed", "rejected"):
+            raise HTTPException(400, "Unknown status")
+        page = max(page, 1)
+        conn = open_db()
+        try:
+            rows = events.list_events(conn, status, limit=PAGE_SIZE + 1, offset=(page - 1) * PAGE_SIZE)
+            summary = events.summary(conn)
+        finally:
+            conn.close()
+        context = {"events": rows[:PAGE_SIZE], "has_next": len(rows) > PAGE_SIZE, "page": page,
+                   "status": status, "summary": summary}
+        return templates.TemplateResponse(request, "events.html", context)
+
+    @app.post("/events/{event_id}")
+    def decide_event(event_id: int, action: str = Form(...), name: str = Form(""), back: str = Form("/events")):
+        conn = open_db()
+        try:
+            if action == "confirm":
+                events.confirm(conn, event_id, name)
+            elif action == "reject":
+                events.reject(conn, event_id)
+            elif action == "reopen":
+                events.reopen(conn, event_id)
+            else:
+                raise ValueError("Unknown action.")
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
+        finally:
+            conn.close()
+        return RedirectResponse(_back(back, "/events"), status_code=303)
+
+    @app.get("/dates", response_class=HTMLResponse)
+    def date_list(request: Request, page: int = 1):
+        page = max(page, 1)
+        conn = open_db()
+        try:
+            batches = dates.list_batches(conn, limit=PAGE_SIZE + 1, offset=(page - 1) * PAGE_SIZE)
+            summary = dates.summary(conn)
+        finally:
+            conn.close()
+        context = {"batches": batches[:PAGE_SIZE], "has_next": len(batches) > PAGE_SIZE, "page": page, "summary": summary}
+        return templates.TemplateResponse(request, "dates.html", context)
+
+    @app.post("/dates/batch")
+    def decide_dates(
+        volume_id: int = Form(...), folder: str = Form(""), day: str = Form(...), source: str = Form(...),
+        action: str = Form(...), new_value: str = Form(""), back: str = Form("/dates"),
+    ):
+        conn = open_db()
+        try:
+            if action == "confirm_as_is":
+                dates.decide_batch(conn, volume_id, folder, day, source, True)
+            elif action == "confirm":
+                dates.decide_batch(conn, volume_id, folder, day, source, True, new_value.strip() or None)
+            elif action == "reject":
+                dates.decide_batch(conn, volume_id, folder, day, source, False)
+            else:
+                raise ValueError("Unknown action.")
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
+        finally:
+            conn.close()
+        return RedirectResponse(_back(back, "/dates"), status_code=303)
 
     return app
